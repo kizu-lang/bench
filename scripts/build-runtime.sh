@@ -26,6 +26,7 @@ for p in $PROGRAMS; do
   b zig-safe zig build-exe -O ReleaseSafe -mcpu=baseline -lc "$src/zig/$p.zig" -femit-bin="$bin/$p-zig-safe"
   b zig-fast zig build-exe -O ReleaseFast -mcpu=baseline -lc "$src/zig/$p.zig" -femit-bin="$bin/$p-zig-fast"
   b c-O2 clang -O2 -o "$bin/$p-c-O2" "$src/c/$p.c" -lm
+  b c-O3 clang -O3 -o "$bin/$p-c-O3" "$src/c/$p.c" -lm
   b c-O3native clang -O3 "$NATIVE" -o "$bin/$p-c-O3native" "$src/c/$p.c" -lm
 done
 [ "$KIZU_DIRECT" = 1 ] || echo "$($KIZU version) has no direct backend: kizu-direct skipped" >&2

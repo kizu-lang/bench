@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light">
   <title>kizu / bench</title>
-  <meta name="description" content="Reproducible runtime, compile-speed, build-cache, and memory benchmarks comparing Kizu against Rust, C, Zig, and Go.">
+  <meta name="description" content="Zero-noise deterministic Valgrind Callgrind Ir, build cache, .text size, and register spill benchmarks comparing Kizu against Rust, C (-O3/-O2), Zig, and Go.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23141412'/%3E%3Ctext x='16' y='23' font-family='monospace' font-size='20' font-weight='700' text-anchor='middle' fill='%23e84800'%3Ek%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -17,28 +18,24 @@
           <span class="brand-sep">/</span>
           <h1 class="brand-title">bench</h1>
         </div>
-        <div class="switcher-group" aria-label="Environment switcher">
-          <span class="switcher-label">Env</span>
-          <div id="env-control" class="env-control"></div>
+        <div class="switcher-group" aria-label="Snapshot selector">
+          <label for="snap-select" class="switcher-label">Snapshot</label>
+          <select id="snap-select" class="snap-select" aria-label="Deterministic benchmark snapshot"></select>
         </div>
-        <div class="switcher-group" aria-label="Run selector">
-          <label for="run-select" class="switcher-label">Run</label>
-          <select id="run-select" class="run-select" aria-label="Benchmark run for selected environment"></select>
-        </div>
-        <button id="iso-badge" type="button" class="iso-badge"></button>
+        <button id="track-pill" type="button" class="track-pill">Colab Linux x86_64 &middot; Deterministic (Callgrind Ir)</button>
       </div>
       <nav class="topbar-right" aria-label="Links and methodology">
         <a href="https://github.com/kizu-lang/kizu" target="_blank" rel="noopener">kizu</a>
         <a href="https://github.com/kizu-lang/bench" target="_blank" rel="noopener">bench</a>
         <a href="https://github.com/kizu-lang/bench/discussions" target="_blank" rel="noopener">Discussions</a>
-        <a href="https://github.com/kizu-lang/bench/tree/main/results" target="_blank" rel="noopener">Raw</a>
+        <a href="https://github.com/kizu-lang/bench/tree/main/results/colab" target="_blank" rel="noopener">Raw</a>
         <button id="btn-method" type="button" class="topbar-btn">Method</button>
       </nav>
     </header>
 
-    <section id="kpi-strip" class="kpi-strip" aria-label="Key benchmark metrics"></section>
+    <section id="kpi-strip" class="kpi-strip" aria-label="Key deterministic benchmark metrics"></section>
 
-    <main class="grid" aria-label="Benchmark cockpit">
+    <main class="grid" aria-label="Deterministic benchmark cockpit">
       <section id="q-runtime" class="quad" aria-labelledby="title-runtime">
         <div class="quad-head">
           <div class="quad-title-wrap">
@@ -47,7 +44,6 @@
           </div>
           <div class="quad-controls">
             <div class="seg" role="group" aria-label="Runtime view" id="ctrl-rt-view"></div>
-            <div class="seg" role="group" aria-label="Runtime variant scope" id="ctrl-rt-scope"></div>
             <button type="button" class="icon-btn" data-expand="runtime" aria-label="Expand runtime details" title="Full runtime breakdown">&#8599;</button>
           </div>
         </div>
@@ -61,8 +57,9 @@
             <span id="sub-compile" class="quad-sub"></span>
           </div>
           <div class="quad-controls">
-            <div class="seg" role="group" aria-label="Compile project size" id="ctrl-cp-size"></div>
+            <div class="seg" role="group" aria-label="Compile optimization tier" id="ctrl-cp-tier"></div>
             <div class="seg" role="group" aria-label="Compile phase" id="ctrl-cp-phase"></div>
+            <div class="seg" role="group" aria-label="Compile bar scale" id="ctrl-cp-scale"></div>
             <button type="button" class="icon-btn" data-expand="compile" aria-label="Expand compile details" title="Full compile breakdown">&#8599;</button>
           </div>
         </div>
@@ -72,13 +69,14 @@
       <section id="q-cache" class="quad" aria-labelledby="title-cache">
         <div class="quad-head">
           <div class="quad-title-wrap">
-            <h2 id="title-cache" class="quad-title">Cache &amp; RSS</h2>
+            <h2 id="title-cache" class="quad-title">Cache &amp; Codegen</h2>
             <span id="sub-cache" class="quad-sub"></span>
           </div>
           <div class="quad-controls">
-            <div class="seg" role="group" aria-label="Cache size scale" id="ctrl-ca-size"></div>
-            <div class="seg" role="group" aria-label="Cache or RSS metric" id="ctrl-ca-mode"></div>
-            <button type="button" class="icon-btn" data-expand="cache" aria-label="Expand cache and memory details" title="Full cache and RSS breakdown">&#8599;</button>
+            <div class="seg" role="group" aria-label="Cache optimization tier" id="ctrl-ca-tier"></div>
+            <div class="seg" role="group" aria-label="Cache and codegen metric" id="ctrl-ca-mode"></div>
+            <div class="seg" role="group" aria-label="Cache bar scale" id="ctrl-ca-scale"></div>
+            <button type="button" class="icon-btn" data-expand="cache" aria-label="Expand cache and codegen details" title="Full cache and codegen breakdown">&#8599;</button>
           </div>
         </div>
         <div id="body-cache" class="quad-body"></div>
@@ -91,8 +89,9 @@
             <span id="sub-history" class="quad-sub"></span>
           </div>
           <div class="quad-controls">
+            <div class="seg" role="group" aria-label="History optimization tier" id="ctrl-hi-tier"></div>
             <div class="seg" role="group" aria-label="History metric" id="ctrl-hi-metric"></div>
-            <button type="button" class="icon-btn" data-expand="history" aria-label="Expand history details" title="Full same-host history">&#8599;</button>
+            <button type="button" class="icon-btn" data-expand="history" aria-label="Expand history details" title="Full snapshot history">&#8599;</button>
           </div>
         </div>
         <div id="body-history" class="quad-body"></div>

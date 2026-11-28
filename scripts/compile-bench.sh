@@ -96,6 +96,7 @@ for m in $sizes; do
   set_of zig-fast      "$P/zig" "zig build-exe -O ReleaseFast main.zig -femit-bin=app" "$sz_f" m0.zig "$seeds/zg-fast" "$P/zl" "$P/zg"
   set_of c-O0          "$P/c" "$mk CFLAGS=-O0" "$sc" m0.c "" "$P/c/*.o"
   set_of c-O2          "$P/c" "$mk CFLAGS=-O2" "$sc" m0.c "" "$P/c/*.o"
+  set_of c-O3          "$P/c" "$mk CFLAGS=-O3" "$sc" m0.c "" "$P/c/*.o"
   cd "$P/kizu" && hf kizu-check "$KIZU check ."
   cd "$P/rust" && hf rust-check --prepare "$sr" "cargo check --offline"
   cd "$P/go"   && hf go-vet "go vet ./..."
