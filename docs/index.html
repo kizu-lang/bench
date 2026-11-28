@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light">
   <title>kizu / bench</title>
-  <meta name="description" content="Zero-noise deterministic Valgrind Callgrind Ir, build cache, .text size, and register spill benchmarks comparing Kizu against Rust, C, Zig, and Go.">
+  <meta name="description" content="Zero-noise deterministic Valgrind Callgrind Ir, build cache, .text size, and register spill benchmarks comparing Kizu against Rust, C (-O3/-O2), Zig, and Go.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23141412'/%3E%3Ctext x='16' y='23' font-family='monospace' font-size='20' font-weight='700' text-anchor='middle' fill='%23e84800'%3Ek%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -57,7 +57,9 @@
             <span id="sub-compile" class="quad-sub"></span>
           </div>
           <div class="quad-controls">
+            <div class="seg" role="group" aria-label="Compile optimization tier" id="ctrl-cp-tier"></div>
             <div class="seg" role="group" aria-label="Compile phase" id="ctrl-cp-phase"></div>
+            <div class="seg" role="group" aria-label="Compile bar scale" id="ctrl-cp-scale"></div>
             <button type="button" class="icon-btn" data-expand="compile" aria-label="Expand compile details" title="Full compile breakdown">&#8599;</button>
           </div>
         </div>
@@ -71,7 +73,9 @@
             <span id="sub-cache" class="quad-sub"></span>
           </div>
           <div class="quad-controls">
+            <div class="seg" role="group" aria-label="Cache optimization tier" id="ctrl-ca-tier"></div>
             <div class="seg" role="group" aria-label="Cache and codegen metric" id="ctrl-ca-mode"></div>
+            <div class="seg" role="group" aria-label="Cache bar scale" id="ctrl-ca-scale"></div>
             <button type="button" class="icon-btn" data-expand="cache" aria-label="Expand cache and codegen details" title="Full cache and codegen breakdown">&#8599;</button>
           </div>
         </div>
@@ -85,6 +89,7 @@
             <span id="sub-history" class="quad-sub"></span>
           </div>
           <div class="quad-controls">
+            <div class="seg" role="group" aria-label="History optimization tier" id="ctrl-hi-tier"></div>
             <div class="seg" role="group" aria-label="History metric" id="ctrl-hi-metric"></div>
             <button type="button" class="icon-btn" data-expand="history" aria-label="Expand history details" title="Full snapshot history">&#8599;</button>
           </div>

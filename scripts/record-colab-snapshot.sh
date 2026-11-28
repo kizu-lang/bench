@@ -318,7 +318,7 @@ def main():
                 if mirror is None:
                     mirror = os.path.join(work_dir, "kizu-mirror")
                     log(f"cloning {cfg['kizu_repo']}")
-                    run(["git", "clone", "--quiet", "--filter=blob:none", cfg["kizu_repo"], mirror], env=env)
+                    run(["git", "clone", "--quiet", cfg["kizu_repo"], mirror], env=env)
                 kizu_bin, kizu_lib, full_commit = build_kizu_ref(bench_dir, work_dir, mirror, ref, idx, env)
                 commit = full_commit[:12]
                 source = spec["source"] or ("release" if ref.startswith("v") else "main")

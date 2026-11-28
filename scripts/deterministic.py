@@ -522,6 +522,8 @@ def build_runtime_variant(variant, bench, out_bin, kizu_bin, kizu_direct, env):
         cmd = ["rustc", "--edition", "2021", "-C", "opt-level=3", "-o", out_bin, str(src_dir / "rust" / f"{bench}.rs")]
     elif variant == "c-O2":
         cmd = ["clang", "-O2", "-o", out_bin, str(src_dir / "c" / f"{bench}.c"), "-lm"]
+    elif variant == "c-O3":
+        cmd = ["clang", "-O3", "-o", out_bin, str(src_dir / "c" / f"{bench}.c"), "-lm"]
     elif variant == "zig-fast":
         cmd = ["zig", "build-exe", "-O", "ReleaseFast", "-mcpu=baseline", "-lc", str(src_dir / "zig" / f"{bench}.zig"), f"-femit-bin={out_bin}"]
     elif variant == "go":
@@ -557,15 +559,17 @@ def measure_build_variant(
     full_phases,
     timeout=300,
     vg_mode="callgrind",
+    cold_cmd=None,
 ):
     prep_fn()
+    run_cold = cold_cmd or cmd
     cold_entry = {"ir": None, "reason": valgrind_reason}
     noop_entry = {"ir": None, "reason": valgrind_reason}
     edit_entry = {"ir": None, "reason": valgrind_reason}
     cold_vg_ok = False
     if use_valgrind:
         log_progress(f"compile {name} cold ({vg_mode})")
-        ir, err = run_callgrind(cmd, cwd=cwd, env=env, trace_children=True, timeout=timeout, vg_mode=vg_mode)
+        ir, err = run_callgrind(run_cold, cwd=cwd, env=env, trace_children=True, timeout=timeout, vg_mode=vg_mode)
         log_progress(f"compile {name} cold ir={ir} err={err}")
         cold_entry = {"ir": ir, "reason": err}
         if err is None:
@@ -573,11 +577,11 @@ def measure_build_variant(
         else:
             log_progress(f"compile {name} cold valgrind failed ({err}); retrying native for cache")
             prep_fn()
-            res = run_cmd(cmd, cwd=cwd, env=env, timeout=timeout)
+            res = run_cmd(run_cold, cwd=cwd, env=env, timeout=timeout)
             if res.returncode != 0:
                 raise RuntimeError(f"{name} cold build failed: {sanitize_text(res.stderr or res.stdout)}")
     else:
-        res = run_cmd(cmd, cwd=cwd, env=env, timeout=timeout)
+        res = run_cmd(run_cold, cwd=cwd, env=env, timeout=timeout)
         if res.returncode != 0:
             raise RuntimeError(f"{name} cold build failed: {sanitize_text(res.stderr or res.stdout)}")
     tot, files = measure_paths(cache_paths)
@@ -685,6 +689,42 @@ def collect_compiler_metrics(
             phases["noop"]["kizu-direct"] = noop_e
             phases["edit"]["kizu-direct"] = edit_e
         cache_out["kizu-direct"] = cache_e
+
+        if full_compile:
+            seed_direct_opt = os.path.join(seeds_dir, "kc-direct-opt")
+            s_env_opt = dict(env, KIZU_CACHE_DIR=seed_direct_opt)
+            res = run_cmd([kizu_bin, "build", "--target", "native", "--opt", "--backend", "direct", "-o", os.path.join(hello_dir, "hk-do"), hello_src], env=s_env_opt)
+            if res.returncode != 0:
+                raise RuntimeError(f"kizu-direct-opt seed failed: {sanitize_text(res.stderr)}")
+            seed_do_bytes, _ = measure_paths([seed_direct_opt])
+            kc_direct_opt = os.path.join(work_dir, "kc-direct-opt")
+            b_env_opt = dict(env, KIZU_CACHE_DIR=kc_direct_opt)
+            build_cmd_opt = [kizu_bin, "build", "--target", "native", "--opt", "--backend", "direct", "-o", "app-direct-opt", "."]
+
+            def prep_kdo():
+                shutil.rmtree(kc_direct_opt, ignore_errors=True)
+                shutil.rmtree(local_cache, ignore_errors=True)
+                shutil.copytree(seed_direct_opt, kc_direct_opt)
+
+            cold_e, noop_e, edit_e, cache_e = measure_build_variant(
+                "kizu-direct-opt",
+                kizu_proj,
+                build_cmd_opt,
+                prep_kdo,
+                [kc_direct_opt, local_cache],
+                seed_do_bytes,
+                kizu_m0,
+                b_env_opt,
+                use_valgrind,
+                valgrind_reason,
+                True,
+                timeout=300,
+                vg_mode=vg_mode,
+            )
+            phases["cold"]["kizu-direct-opt"] = cold_e
+            phases["noop"]["kizu-direct-opt"] = noop_e
+            phases["edit"]["kizu-direct-opt"] = edit_e
+            cache_out["kizu-direct-opt"] = cache_e
     else:
         callgrind_out["direct_cold"] = {"ir": None, "reason": "direct backend unsupported"}
 
@@ -722,7 +762,7 @@ def collect_compiler_metrics(
         use_valgrind and full_compile,
         valgrind_reason if full_compile else "skipped (non-full compile)",
         full_compile,
-        timeout=300,
+        timeout=600,
         vg_mode=vg_mode,
     )
     if full_compile:
@@ -730,6 +770,49 @@ def collect_compiler_metrics(
         phases["noop"]["kizu-llvm"] = noop_e
         phases["edit"]["kizu-llvm"] = edit_e
     cache_out["kizu-llvm"] = cache_e
+
+    if full_compile:
+        seed_llvm_opt = os.path.join(seeds_dir, "kc-llvm-opt")
+        s_env_lo = dict(env, KIZU_CACHE_DIR=seed_llvm_opt)
+        seed_lo_cmd = [kizu_bin, "build", "--target", "native", "--opt"]
+        if kizu_direct:
+            seed_lo_cmd.extend(["--backend", "llvm"])
+        seed_lo_cmd.extend(["-o", os.path.join(hello_dir, "hk-lo"), hello_src])
+        res = run_cmd(seed_lo_cmd, env=s_env_lo)
+        if res.returncode != 0:
+            raise RuntimeError(f"kizu-llvm-opt seed failed: {sanitize_text(res.stderr)}")
+        seed_lo_bytes, _ = measure_paths([seed_llvm_opt])
+        kc_llvm_opt = os.path.join(work_dir, "kc-llvm-opt")
+        b_env_lo = dict(env, KIZU_CACHE_DIR=kc_llvm_opt)
+        lo_cmd = [kizu_bin, "build", "--target", "native", "--opt"]
+        if kizu_direct:
+            lo_cmd.extend(["--backend", "llvm"])
+        lo_cmd.extend(["-o", "app-llvm-opt", "."])
+
+        def prep_klo():
+            shutil.rmtree(kc_llvm_opt, ignore_errors=True)
+            shutil.rmtree(local_cache, ignore_errors=True)
+            shutil.copytree(seed_llvm_opt, kc_llvm_opt)
+
+        cold_e, noop_e, edit_e, cache_e = measure_build_variant(
+            "kizu-llvm-opt",
+            kizu_proj,
+            lo_cmd,
+            prep_klo,
+            [kc_llvm_opt, local_cache],
+            seed_lo_bytes,
+            kizu_m0,
+            b_env_lo,
+            use_valgrind,
+            valgrind_reason,
+            True,
+            timeout=480,
+            vg_mode=vg_mode,
+        )
+        phases["cold"]["kizu-llvm-opt"] = cold_e
+        phases["noop"]["kizu-llvm-opt"] = noop_e
+        phases["edit"]["kizu-llvm-opt"] = edit_e
+        cache_out["kizu-llvm-opt"] = cache_e
 
     if use_valgrind:
         kc_chk = os.path.join(work_dir, "kc-check")
@@ -762,7 +845,9 @@ def collect_compiler_metrics(
             "cache": cache_out,
         }
 
-    if with_rust:
+    def run_rust_compile():
+        out_p = {"cold": {}, "edit": {}, "noop": {}, "check": {}}
+        out_c = {}
         rust_proj = os.path.join(proj_dir, "rust")
         rust_target = os.path.join(rust_proj, "target")
         rust_m0 = os.path.join(rust_proj, "src", "m0.rs")
@@ -782,65 +867,46 @@ def collect_compiler_metrics(
             use_valgrind and full_compile,
             valgrind_reason if full_compile else "skipped (non-full compile)",
             full_compile,
-            timeout=300,
+            timeout=480,
             vg_mode=vg_mode,
         )
+        out_c["rust-debug"] = cache_e
         if full_compile:
-            phases["cold"]["rust-debug"] = cold_e
-            phases["noop"]["rust-debug"] = noop_e
-            phases["edit"]["rust-debug"] = edit_e
+            out_p["cold"]["rust-debug"] = cold_e
+            out_p["noop"]["rust-debug"] = noop_e
+            out_p["edit"]["rust-debug"] = edit_e
+            cold_e, noop_e, edit_e, cache_e = measure_build_variant(
+                "rust-release",
+                rust_proj,
+                ["cargo", "build", "--release", "--offline", "-j", "1"],
+                prep_rust,
+                [rust_target],
+                0,
+                rust_m0,
+                env,
+                use_valgrind,
+                valgrind_reason,
+                True,
+                timeout=1500,
+                vg_mode=vg_mode,
+            )
+            out_p["cold"]["rust-release"] = cold_e
+            out_p["noop"]["rust-release"] = noop_e
+            out_p["edit"]["rust-release"] = edit_e
+            out_c["rust-release"] = cache_e
             if use_valgrind:
                 prep_rust()
                 log_progress(f"compile rust-check ({vg_mode})")
                 ir, err = run_callgrind(["cargo", "check", "--offline", "-j", "1"], cwd=rust_proj, env=env, trace_children=True, timeout=300, vg_mode=vg_mode)
                 log_progress(f"compile rust-check ir={ir} err={err}")
-                phases["check"]["rust-check"] = {"ir": ir, "reason": err}
+                out_p["check"]["rust-check"] = {"ir": ir, "reason": err}
             else:
-                phases["check"]["rust-check"] = {"ir": None, "reason": valgrind_reason}
-        cache_out["rust-debug"] = cache_e
+                out_p["check"]["rust-check"] = {"ir": None, "reason": valgrind_reason}
+        return out_p, out_c
 
-    if with_c and full_compile:
-        c_proj = os.path.join(proj_dir, "c")
-        c_m0 = os.path.join(c_proj, "m0.c")
-
-        def prep_c():
-            for fp in glob.glob(os.path.join(c_proj, "*.o")):
-                os.remove(fp)
-            app_p = os.path.join(c_proj, "app")
-            if os.path.exists(app_p):
-                os.remove(app_p)
-
-        for cname, cflag in (("c-O0", "CFLAGS=-O0"), ("c-O2", "CFLAGS=-O2")):
-            cold_e, noop_e, edit_e, cache_e = measure_build_variant(
-                cname,
-                c_proj,
-                ["make", "-s", "-j1", "CC=clang", cflag],
-                prep_c,
-                [os.path.join(c_proj, "*.o")],
-                0,
-                c_m0,
-                env,
-                use_valgrind,
-                valgrind_reason,
-                True,
-                timeout=300,
-                vg_mode=vg_mode,
-            )
-            phases["cold"][cname] = cold_e
-            phases["noop"][cname] = noop_e
-            phases["edit"][cname] = edit_e
-            cache_out[cname] = cache_e
-
-        if use_valgrind:
-            c_files = sorted(os.path.basename(p) for p in glob.glob(os.path.join(c_proj, "*.c")))
-            log_progress(f"compile c-check ({vg_mode})")
-            ir, err = run_callgrind(["clang", "-fsyntax-only", *c_files], cwd=c_proj, env=env, trace_children=True, timeout=300, vg_mode=vg_mode)
-            log_progress(f"compile c-check ir={ir} err={err}")
-            phases["check"]["c-check"] = {"ir": ir, "reason": err}
-        else:
-            phases["check"]["c-check"] = {"ir": None, "reason": valgrind_reason}
-
-    if with_zig and full_compile:
+    def run_zig_compile():
+        out_p = {"cold": {}, "edit": {}, "noop": {}, "check": {}}
+        out_c = {}
         zig_proj = os.path.join(proj_dir, "zig")
         zig_m0 = os.path.join(zig_proj, "m0.zig")
         hello_zig = os.path.join(hello_dir, "h.zig")
@@ -849,7 +915,7 @@ def collect_compiler_metrics(
         seed_zg = os.path.join(seeds_dir, "zg-debug")
         seed_zl = os.path.join(hello_dir, "zl-debug")
         s_env = dict(env, ZIG_GLOBAL_CACHE_DIR=seed_zg, ZIG_LOCAL_CACHE_DIR=seed_zl)
-        res = run_cmd(["zig", "build-exe", "-O", "Debug", hello_zig, "-femit-bin=hz"], cwd=hello_dir, env=s_env)
+        res = run_cmd(["zig", "build-exe", "-O", "Debug", hello_zig, "-femit-bin=hz-d"], cwd=hello_dir, env=s_env)
         if res.returncode != 0:
             raise RuntimeError(f"zig-debug seed failed: {sanitize_text(res.stderr)}")
         seed_z_bytes, _ = measure_paths([seed_zg])
@@ -874,13 +940,49 @@ def collect_compiler_metrics(
             use_valgrind,
             valgrind_reason,
             True,
-            timeout=180,
+            timeout=300,
             vg_mode=vg_mode,
         )
-        phases["cold"]["zig-debug"] = cold_e
-        phases["noop"]["zig-debug"] = noop_e
-        phases["edit"]["zig-debug"] = edit_e
-        cache_out["zig-debug"] = cache_e
+        out_p["cold"]["zig-debug"] = cold_e
+        out_p["noop"]["zig-debug"] = noop_e
+        out_p["edit"]["zig-debug"] = edit_e
+        out_c["zig-debug"] = cache_e
+
+        seed_zg_f = os.path.join(seeds_dir, "zg-fast")
+        seed_zl_f = os.path.join(hello_dir, "zl-fast")
+        sf_env = dict(env, ZIG_GLOBAL_CACHE_DIR=seed_zg_f, ZIG_LOCAL_CACHE_DIR=seed_zl_f)
+        res = run_cmd(["zig", "build-exe", "-O", "ReleaseFast", hello_zig, "-femit-bin=hz-f"], cwd=hello_dir, env=sf_env)
+        if res.returncode != 0:
+            raise RuntimeError(f"zig-fast seed failed: {sanitize_text(res.stderr)}")
+        seed_zf_bytes, _ = measure_paths([seed_zg_f])
+        work_zg_f = os.path.join(work_dir, "zg-fast")
+        work_zl_f = os.path.join(work_dir, "zl-fast")
+        zf_env = dict(env, ZIG_GLOBAL_CACHE_DIR=work_zg_f, ZIG_LOCAL_CACHE_DIR=work_zl_f)
+
+        def prep_zig_fast():
+            shutil.rmtree(work_zg_f, ignore_errors=True)
+            shutil.rmtree(work_zl_f, ignore_errors=True)
+            shutil.copytree(seed_zg_f, work_zg_f)
+
+        cold_e, noop_e, edit_e, cache_e = measure_build_variant(
+            "zig-fast",
+            zig_proj,
+            ["zig", "build-exe", "-O", "ReleaseFast", "main.zig", "-femit-bin=app-fast"],
+            prep_zig_fast,
+            [work_zl_f, work_zg_f],
+            seed_zf_bytes,
+            zig_m0,
+            zf_env,
+            use_valgrind,
+            valgrind_reason,
+            True,
+            timeout=1500,
+            vg_mode=vg_mode,
+        )
+        out_p["cold"]["zig-fast"] = cold_e
+        out_p["noop"]["zig-fast"] = noop_e
+        out_p["edit"]["zig-fast"] = edit_e
+        out_c["zig-fast"] = cache_e
 
         if use_valgrind:
             chk_zg = os.path.join(work_dir, "zg-check")
@@ -890,13 +992,16 @@ def collect_compiler_metrics(
             shutil.copytree(seed_zg, chk_zg)
             zc_env = dict(env, ZIG_GLOBAL_CACHE_DIR=chk_zg, ZIG_LOCAL_CACHE_DIR=chk_zl)
             log_progress(f"compile zig-check ({vg_mode})")
-            ir, err = run_callgrind(["zig", "build-exe", "main.zig", "-fno-emit-bin"], cwd=zig_proj, env=zc_env, trace_children=True, timeout=180, vg_mode=vg_mode)
+            ir, err = run_callgrind(["zig", "build-exe", "main.zig", "-fno-emit-bin"], cwd=zig_proj, env=zc_env, trace_children=True, timeout=240, vg_mode=vg_mode)
             log_progress(f"compile zig-check ir={ir} err={err}")
-            phases["check"]["zig-check"] = {"ir": ir, "reason": err}
+            out_p["check"]["zig-check"] = {"ir": ir, "reason": err}
         else:
-            phases["check"]["zig-check"] = {"ir": None, "reason": valgrind_reason}
+            out_p["check"]["zig-check"] = {"ir": None, "reason": valgrind_reason}
+        return out_p, out_c
 
-    if with_go and full_compile:
+    def run_go_compile():
+        out_p = {"cold": {}, "edit": {}, "noop": {}, "check": {}}
+        out_c = {}
         go_proj = os.path.join(proj_dir, "go")
         go_m0 = os.path.join(go_proj, "m0", "m0.go")
         hello_go = os.path.join(hello_dir, "h.go")
@@ -904,7 +1009,7 @@ def collect_compiler_metrics(
             f.write('package main\nimport "fmt"\nfunc main() { fmt.Println(1) }\n')
         seed_gc = os.path.join(seeds_dir, "gc-noopt")
         s_env = dict(env, GOCACHE=seed_gc, GOFLAGS="-buildvcs=false")
-        res = run_cmd(["go", "build", "-gcflags=all=-N -l", "-o", "hg", "h.go"], cwd=hello_dir, env=s_env)
+        res = run_cmd(["go", "build", "-gcflags=all=-N -l", "-o", "hg-n", "h.go"], cwd=hello_dir, env=s_env)
         if res.returncode != 0:
             raise RuntimeError(f"go-noopt seed failed: {sanitize_text(res.stderr)}")
         seed_g_bytes, _ = measure_paths([seed_gc])
@@ -918,7 +1023,7 @@ def collect_compiler_metrics(
         cold_e, noop_e, edit_e, cache_e = measure_build_variant(
             "go-noopt",
             go_proj,
-            ["go", "build", "-gcflags=all=-N -l", "-o", "app", "."],
+            ["go", "build", "-gcflags=all=-N -l", "-o", "app-noopt", "."],
             prep_go,
             [work_gc],
             seed_g_bytes,
@@ -927,25 +1032,120 @@ def collect_compiler_metrics(
             use_valgrind,
             valgrind_reason,
             True,
-            timeout=120,
+            timeout=240,
             vg_mode=vg_mode,
         )
-        phases["cold"]["go-noopt"] = cold_e
-        phases["noop"]["go-noopt"] = noop_e
-        phases["edit"]["go-noopt"] = edit_e
-        cache_out["go-noopt"] = cache_e
+        out_p["cold"]["go-noopt"] = cold_e
+        out_p["noop"]["go-noopt"] = noop_e
+        out_p["edit"]["go-noopt"] = edit_e
+        out_c["go-noopt"] = cache_e
+
+        seed_gc_o = os.path.join(seeds_dir, "gc-opt")
+        so_env = dict(env, GOCACHE=seed_gc_o, GOFLAGS="-buildvcs=false")
+        res = run_cmd(["go", "build", "-o", "hg-o", "h.go"], cwd=hello_dir, env=so_env)
+        if res.returncode != 0:
+            raise RuntimeError(f"go seed failed: {sanitize_text(res.stderr)}")
+        seed_go_bytes, _ = measure_paths([seed_gc_o])
+        work_gc_o = os.path.join(work_dir, "gc-opt")
+        go_env = dict(env, GOCACHE=work_gc_o, GOFLAGS="-buildvcs=false")
+
+        def prep_go_opt():
+            shutil.rmtree(work_gc_o, ignore_errors=True)
+            shutil.copytree(seed_gc_o, work_gc_o)
+
+        cold_e, noop_e, edit_e, cache_e = measure_build_variant(
+            "go",
+            go_proj,
+            ["go", "build", "-o", "app", "."],
+            prep_go_opt,
+            [work_gc_o],
+            seed_go_bytes,
+            go_m0,
+            go_env,
+            use_valgrind,
+            valgrind_reason,
+            True,
+            timeout=240,
+            vg_mode=vg_mode,
+        )
+        out_p["cold"]["go"] = cold_e
+        out_p["noop"]["go"] = noop_e
+        out_p["edit"]["go"] = edit_e
+        out_c["go"] = cache_e
 
         if use_valgrind:
             vet_gc = os.path.join(work_dir, "gc-vet")
             shutil.rmtree(vet_gc, ignore_errors=True)
-            shutil.copytree(seed_gc, vet_gc)
+            shutil.copytree(seed_gc_o, vet_gc)
             gv_env = dict(env, GOCACHE=vet_gc, GOFLAGS="-buildvcs=false")
             log_progress(f"compile go-vet ({vg_mode})")
-            ir, err = run_callgrind(["go", "vet", "./..."], cwd=go_proj, env=gv_env, trace_children=True, timeout=120, vg_mode=vg_mode)
+            ir, err = run_callgrind(["go", "vet", "./..."], cwd=go_proj, env=gv_env, trace_children=True, timeout=240, vg_mode=vg_mode)
             log_progress(f"compile go-vet ir={ir} err={err}")
-            phases["check"]["go-vet"] = {"ir": ir, "reason": err}
+            out_p["check"]["go-vet"] = {"ir": ir, "reason": err}
         else:
-            phases["check"]["go-vet"] = {"ir": None, "reason": valgrind_reason}
+            out_p["check"]["go-vet"] = {"ir": None, "reason": valgrind_reason}
+        return out_p, out_c
+
+    def run_c_compile():
+        out_p = {"cold": {}, "edit": {}, "noop": {}, "check": {}}
+        out_c = {}
+        c_proj = os.path.join(proj_dir, "c")
+        c_m0 = os.path.join(c_proj, "m0.c")
+
+        def prep_c():
+            for fp in glob.glob(os.path.join(c_proj, "*.o")):
+                os.remove(fp)
+            app_p = os.path.join(c_proj, "app")
+            if os.path.exists(app_p):
+                os.remove(app_p)
+
+        c_files = sorted(os.path.basename(p) for p in glob.glob(os.path.join(c_proj, "*.c")))
+        for cname, cflag in (("c-O0", "CFLAGS=-O0"), ("c-O2", "CFLAGS=-O2"), ("c-O3", "CFLAGS=-O3")):
+            cold_e, noop_e, edit_e, cache_e = measure_build_variant(
+                cname,
+                c_proj,
+                ["make", "-s", "-j1", "CC=clang", cflag],
+                prep_c,
+                [os.path.join(c_proj, "*.o")],
+                0,
+                c_m0,
+                env,
+                use_valgrind,
+                valgrind_reason,
+                True,
+                timeout=1200,
+                vg_mode=vg_mode,
+                cold_cmd=["make", "-s", "-j2", "CC=clang", cflag],
+            )
+            out_p["cold"][cname] = cold_e
+            out_p["noop"][cname] = noop_e
+            out_p["edit"][cname] = edit_e
+            out_c[cname] = cache_e
+
+        if use_valgrind:
+            log_progress(f"compile c-check ({vg_mode})")
+            ir, err = run_callgrind(["clang", "-fsyntax-only", *c_files], cwd=c_proj, env=env, trace_children=True, timeout=300, vg_mode=vg_mode)
+            log_progress(f"compile c-check ir={ir} err={err}")
+            out_p["check"]["c-check"] = {"ir": ir, "reason": err}
+        else:
+            out_p["check"]["c-check"] = {"ir": None, "reason": valgrind_reason}
+        return out_p, out_c
+
+    lang_tasks = []
+    if with_rust:
+        lang_tasks.append(run_rust_compile)
+    if with_c and full_compile:
+        lang_tasks.append(run_c_compile)
+    if with_zig and full_compile:
+        lang_tasks.append(run_zig_compile)
+    if with_go and full_compile:
+        lang_tasks.append(run_go_compile)
+
+    for fn in lang_tasks:
+        out_p, out_c = fn()
+        for ph in ("cold", "edit", "noop", "check"):
+            phases[ph].update(out_p[ph])
+        cache_out.update(out_c)
 
     return {
         "scale": scale,
@@ -1047,6 +1247,7 @@ def cmd_collect(args):
         variants.append("rust")
     if with_c:
         variants.append("c-O2")
+        variants.append("c-O3")
     if with_zig:
         variants.append("zig-fast")
     if with_go:
@@ -1102,7 +1303,7 @@ def cmd_collect(args):
             dis = analyze_disassembly(out_bin, bench, arch, objdump_path)
             if use_valgrind:
                 log_progress(f"runtime {variant} {bench} {vg_mode}")
-                rt_timeout = 120 if variant == "go" else 600
+                rt_timeout = 300 if variant == "go" else 600
                 cg_ir, cg_err = run_callgrind([out_bin], env=env, trace_children=False, timeout=rt_timeout, vg_mode=vg_mode)
                 log_progress(f"runtime {variant} {bench} ir={cg_ir} err={cg_err}")
             else:
@@ -1120,6 +1321,7 @@ def cmd_collect(args):
                 "callgrind_ir": cg_ir,
                 "callgrind_reason": cg_err,
                 "ir_ratio_vs_c": None,
+                "ir_ratio_vs_c_o3": None,
                 "mca": mca_info,
             }
 
@@ -1147,6 +1349,7 @@ def cmd_collect(args):
                     "spill_total": sum(spill_vals),
                     "callgrind_ir": safe_geomean(ir_vals),
                     "ir_ratio_vs_c": None,
+                    "ir_ratio_vs_c_o3": None,
                 },
             }
         if "c-O2" in runtime_data:
@@ -1162,6 +1365,19 @@ def cmd_collect(args):
                         ratios.append(v_ir / c_ir)
                 if len(ratios) == len(benchmarks):
                     vdata["geomean"]["ir_ratio_vs_c"] = round(statistics.geometric_mean(ratios), 4)
+        if "c-O3" in runtime_data:
+            c3_benches = runtime_data["c-O3"]["benchmarks"]
+            for variant, vdata in runtime_data.items():
+                ratios = []
+                for bench in benchmarks:
+                    v_ir = vdata["benchmarks"][bench]["callgrind_ir"]
+                    c3_ir = c3_benches[bench]["callgrind_ir"]
+                    if v_ir is not None and c3_ir is not None and c3_ir > 0:
+                        r = round(v_ir / c3_ir, 4)
+                        vdata["benchmarks"][bench]["ir_ratio_vs_c_o3"] = r
+                        ratios.append(v_ir / c3_ir)
+                if len(ratios) == len(benchmarks):
+                    vdata["geomean"]["ir_ratio_vs_c_o3"] = round(statistics.geometric_mean(ratios), 4)
         compiler_data = collect_compiler_metrics(
             work_dir,
             args.scale,

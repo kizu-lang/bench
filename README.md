@@ -21,7 +21,7 @@ Kizu の compiler と生成コードの性能・build cache サイズ・コー�
 - **0.00% ノイズとトレードオフの明示。** 共有クラウド VM 上の壁時計時間（wall-clock）は CPU 世代差・ターボブースト・近隣負荷で数%〜数十%ぶれます。Valgrind Callgrind の実行命令数 `Ir` を使うことでノイズを完全に排除し、コミット間の差分を 100% 再現可能にしています。一方で、IPC・分岐予測・キャッシュレイテンシ・SIMD スループットといったマイクロアーキテクチャ効果は `Ir` 単独では捉えられない点をダッシュボードの Method にも明記しています。
 - **道具の版を固定。** `kizu`、`zig`、`go`、`hyperfine`、`just` は `kugi.toml` + `kugi.lock` に SHA-256 ごと固定し、システム `clang`・`rustc`/`cargo`・`valgrind` の厳密な版を各スナップショット JSON の `meta.tools` に記録します。
 - **問題の大きさは実行時に決まる。** 各プログラムは `argc - 1` を問題サイズに加算するため定数畳み込みできません。全言語の出力一致を `scripts/check.sh` で検証します。
-- **汎用 CPU ターゲットで揃える。** `kizu-direct`、`kizu-llvm`、`rust`（`--edition 2021 -C opt-level=3`）、`c-O2`（`clang -O2`）、`zig-fast`（`ReleaseFast -mcpu=baseline`）、`go` を比較します。Go 等のランタイムが Valgrind 下で失敗する場合はスナップショット全体を中断せず `ir: null` として正直に記録し、cache / `.text` / spill は引き続き計測します。
+- **汎用 CPU ターゲットかつ同一最適化帯域で揃える。** Runtime は最適化ビルド同士（`kizu-direct --opt`、`kizu-llvm --opt`、`rust -O3`（`--edition 2021 -C opt-level=3`）、`c-O3`（`clang -O3`、`-march=native` なし）、`c-O2`（`clang -O2`）、`zig-fast`（`ReleaseFast -mcpu=baseline`）、`go`）を比較します。Compile・Cache・History は `Debug` 帯（`kizu-direct (debug)`、`kizu-llvm (debug)`、`rust-debug`、`zig-debug`、`go-noopt`、`c-O0`）と `Opt` 帯（`kizu-direct --opt`、`kizu-llvm --opt`、`rust-release`、`zig-fast`、`go`、`c-O2`、`c-O3`）を明確に分離して比較します。Go 等のランタイムが Valgrind 下で失敗する場合はスナップショット全体を中断せず `ir: null` として正直に記録し、cache / `.text` / spill は引き続き計測します。
 
 ## 走らせる
 

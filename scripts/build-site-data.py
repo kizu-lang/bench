@@ -9,9 +9,11 @@ COLAB_DIR = os.path.join(ROOT, "results", "colab")
 OUT_PATH = os.path.join(ROOT, "docs", "data.json")
 
 PROGRAMS = ["fib", "sieve", "matmul", "collatz", "nbody", "binarytrees"]
-RUNTIME_VARIANTS = ["kizu-direct", "kizu-llvm", "rust", "c-O2", "zig-fast", "go"]
-COMPILE_BUILD = ["kizu-direct", "kizu-llvm", "rust-debug", "c-O0", "c-O2", "zig-debug", "go-noopt"]
+RUNTIME_VARIANTS = ["kizu-direct", "kizu-llvm", "rust", "c-O3", "c-O2", "zig-fast", "go"]
+COMPILE_DEBUG = ["kizu-direct", "kizu-llvm", "rust-debug", "c-O0", "zig-debug", "go-noopt"]
+COMPILE_OPT = ["kizu-direct-opt", "kizu-llvm-opt", "rust-release", "c-O2", "c-O3", "zig-fast", "go"]
 COMPILE_CHECK = ["kizu-check", "rust-check", "c-check", "zig-check", "go-vet"]
+COMPILE_BUILD = COMPILE_DEBUG + COMPILE_OPT
 
 
 def round_opt(val, digits=4):
@@ -38,6 +40,7 @@ def transform_snapshot(raw, filename):
             progs[p] = {
                 "ir": b.get("callgrind_ir"),
                 "ir_ratio_vs_c": round_opt(b.get("ir_ratio_vs_c"), 4),
+                "ir_ratio_vs_c_o3": round_opt(b.get("ir_ratio_vs_c_o3"), 4),
                 "text_bytes": b.get("text_bytes"),
                 "binary_bytes": b.get("binary_bytes"),
                 "spill_count": b.get("spill_count"),
@@ -50,6 +53,7 @@ def transform_snapshot(raw, filename):
         rt_variants[v] = {
             "geomean_ir": round_opt(gm.get("callgrind_ir"), 2),
             "ir_ratio_vs_c": round_opt(gm.get("ir_ratio_vs_c"), 4),
+            "ir_ratio_vs_c_o3": round_opt(gm.get("ir_ratio_vs_c_o3"), 4),
             "geomean_text_bytes": round_opt(gm.get("text_bytes"), 2),
             "geomean_binary_bytes": round_opt(gm.get("binary_bytes"), 2),
             "spill_total": gm.get("spill_total"),
@@ -123,6 +127,8 @@ def build_data():
         "programs": PROGRAMS,
         "runtime_variants": RUNTIME_VARIANTS,
         "compile_variants": {
+            "debug": COMPILE_DEBUG,
+            "opt": COMPILE_OPT,
             "build": COMPILE_BUILD,
             "check": COMPILE_CHECK,
         },

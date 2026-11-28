@@ -3,12 +3,16 @@
 
   const COLORS = {
     "kizu-llvm": "#e84800",
+    "kizu-llvm-opt": "#e84800",
     "kizu-check": "#e84800",
     "kizu-direct": "#1d4ed8",
+    "kizu-direct-opt": "#1d4ed8",
     "rust": "#b45309",
     "rust-debug": "#b45309",
+    "rust-release": "#92400e",
     "rust-check": "#b45309",
-    "c-O2": "#4b5563",
+    "c-O3": "#374151",
+    "c-O2": "#525c6b",
     "c-O0": "#6b7280",
     "c-check": "#4b5563",
     "zig-fast": "#6d7a58",
@@ -17,6 +21,37 @@
     "go": "#2d7a88",
     "go-noopt": "#4e96a3",
     "go-vet": "#2d7a88"
+  };
+
+  const RUNTIME_LABELS = {
+    "kizu-direct": "kizu-direct --opt",
+    "kizu-llvm": "kizu-llvm --opt",
+    "rust": "rust -O3",
+    "c-O3": "c-O3",
+    "c-O2": "c-O2",
+    "zig-fast": "zig-fast",
+    "go": "go"
+  };
+
+  const COMPILE_LABELS = {
+    "kizu-direct": "kizu-direct (debug)",
+    "kizu-llvm": "kizu-llvm (debug)",
+    "kizu-direct-opt": "kizu-direct --opt",
+    "kizu-llvm-opt": "kizu-llvm --opt",
+    "rust-debug": "rust-debug",
+    "rust-release": "rust-release",
+    "zig-debug": "zig-debug",
+    "zig-fast": "zig-fast",
+    "go-noopt": "go-noopt",
+    "go": "go",
+    "c-O0": "c-O0",
+    "c-O2": "c-O2",
+    "c-O3": "c-O3",
+    "kizu-check": "kizu-check",
+    "rust-check": "rust-check",
+    "c-check": "c-check",
+    "zig-check": "zig-check",
+    "go-vet": "go-vet"
   };
 
   const PROG_SHORT = {
@@ -28,13 +63,21 @@
     binarytrees: "bt"
   };
 
+  const OUTLIER_LOG_THRESHOLD = 6;
+  const SPREAD_LOG_THRESHOLD = 15;
+
   const state = {
     data: null,
     snapId: null,
     rtView: "geomean",
+    cpTier: "debug",
     cpPhase: "cold",
+    cpScale: "auto",
+    caTier: "debug",
     caMode: "cache",
+    caScale: "auto",
     caField: "total_mb",
+    hiTier: "debug",
     hiMetric: "runtime",
     modalOpener: null,
     modalOpenedAt: 0,
@@ -50,6 +93,14 @@
 
   function colorOf(name) {
     return COLORS[name] || "#6b7280";
+  }
+
+  function runtimeLabel(k) {
+    return RUNTIME_LABELS[k] || k;
+  }
+
+  function compileLabel(k) {
+    return COMPILE_LABELS[k] || k;
   }
 
   function esc(str) {
@@ -112,6 +163,53 @@
     return "";
   }
 
+  function hasRuntimeBaseO3(snap) {
+    const v = snap && snap.runtime && snap.runtime.variants;
+    return !!(v && v["c-O3"] && v["c-O3"].ir_ratio_vs_c_o3 !== null && v["c-O3"].ir_ratio_vs_c_o3 !== undefined);
+  }
+
+  function runtimeRatio(entry, useO3) {
+    if (!entry) return null;
+    if (useO3 && entry.ir_ratio_vs_c_o3 !== null && entry.ir_ratio_vs_c_o3 !== undefined) {
+      return entry.ir_ratio_vs_c_o3;
+    }
+    return entry.ir_ratio_vs_c;
+  }
+
+  function progRatio(prog, useO3) {
+    if (!prog) return null;
+    if (useO3 && prog.ir_ratio_vs_c_o3 !== null && prog.ir_ratio_vs_c_o3 !== undefined) {
+      return prog.ir_ratio_vs_c_o3;
+    }
+    return prog.ir_ratio_vs_c;
+  }
+
+  function medianOf(nums) {
+    if (!nums.length) return 0;
+    const sorted = nums.slice().sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  }
+
+  function resolveScale(rows, mode) {
+    const pos = rows.map((r) => r.value).filter((v) => v > 0);
+    if (pos.length < 2) {
+      return { scale: mode === "log" ? "log" : "lin", auto: false, ratio: 1 };
+    }
+    const maxV = Math.max(...pos);
+    const minV = Math.min(...pos);
+    const medV = medianOf(pos);
+    const medRatio = medV > 0 ? maxV / medV : 1;
+    const spreadRatio = minV > 0 ? maxV / minV : 1;
+    const ratio = medRatio >= OUTLIER_LOG_THRESHOLD ? medRatio : spreadRatio;
+    if (mode === "lin") return { scale: "lin", auto: false, ratio };
+    if (mode === "log") return { scale: "log", auto: false, ratio };
+    if (medRatio >= OUTLIER_LOG_THRESHOLD || spreadRatio >= SPREAD_LOG_THRESHOLD) {
+      return { scale: "log", auto: true, ratio };
+    }
+    return { scale: "lin", auto: true, ratio };
+  }
+
   function showTip(evt, html) {
     tooltip.innerHTML = html;
     tooltip.hidden = false;
@@ -164,15 +262,31 @@
     if (!rows.length) {
       return `<div class="empty-box">No measurements for this selection.</div>`;
     }
+    const useLog = opts.scale === "log";
+    const posVals = rows.map((r) => r.value).filter((v) => v > 0);
     const maxVal = Math.max(opts.minMax || 0.0001, ...rows.map((r) => r.value));
-    const refPct = opts.refVal !== undefined && opts.refVal <= maxVal ? (opts.refVal / maxVal) * 100 : null;
+    const minPos = posVals.length ? Math.min(...posVals) : 1;
+    const logFloor = Math.max(1e-9, minPos * 0.4);
+    const logMax = Math.max(logFloor * 1.1, maxVal);
+    const logSpan = Math.log10(logMax) - Math.log10(logFloor);
+
+    const pctOf = (v) => {
+      if (v <= 0) return 0.6;
+      if (useLog && logSpan > 0) {
+        return Math.max(1.2, Math.min(100, ((Math.log10(v) - Math.log10(logFloor)) / logSpan) * 100));
+      }
+      return Math.max(0.8, Math.min(100, (v / maxVal) * 100));
+    };
+
+    const refPct = opts.refVal !== undefined && opts.refVal <= maxVal ? pctOf(opts.refVal) : null;
     const html = rows
       .map((r) => {
-        const pct = Math.max(0.8, Math.min(100, (r.value / maxVal) * 100));
+        const pct = pctOf(r.value);
         const refMark = refPct !== null ? `<span class="bar-ref" style="left:${refPct.toFixed(2)}%"></span>` : "";
         const sub = r.sub ? `<span class="bar-val-sub">${esc(r.sub)}</span>` : "";
+        const displayName = r.display || r.name;
         return `<div class="bar-row ${variantClass(r.name)}" data-tip="${esc(r.tip)}">
-          <div class="bar-name"><span>${esc(r.name)}</span><span class="bar-dot" style="background:${colorOf(r.name)}"></span></div>
+          <div class="bar-name" title="${esc(displayName)}"><span>${esc(displayName)}</span><span class="bar-dot" style="background:${colorOf(r.name)}"></span></div>
           <div class="bar-track">${refMark}<div class="bar-fill" style="width:${pct.toFixed(2)}%;background:${colorOf(r.name)}"></div></div>
           <div class="bar-val">${esc(r.label)}${sub}</div>
         </div>`;
@@ -258,7 +372,7 @@
       }
       coords.forEach(([cx, cy, v, idx]) => {
         const isSel = opts.selectedIdx === idx;
-        const tip = `<strong>${esc(s.name)}</strong><br>${esc(opts.tipLabels ? opts.tipLabels[idx] : xLabels[idx])}<br>${esc(opts.yFmt(v))}`;
+        const tip = `<strong>${esc(s.label || s.name)}</strong><br>${esc(opts.tipLabels ? opts.tipLabels[idx] : xLabels[idx])}<br>${esc(opts.yFmt(v))}`;
         if (isSel) {
           paths += `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="6.5" fill="none" stroke="${s.color}" stroke-opacity="0.35" stroke-width="1.5"/>`;
         }
@@ -295,37 +409,41 @@
     const phases = cp.phases || {};
     const cache = cp.cache || {};
     const scale = cp.scale || snap.scale || "m40";
+    const useO3 = hasRuntimeBaseO3(snap);
+    const baseName = useO3 ? "C -O3" : "C -O2";
 
-    let kpi1 = { label: "Runtime Ir vs C", tag: "kizu-llvm", val: "—", cls: "accent", delta: "no runtime Ir" };
-    if (rt["kizu-llvm"] && rt["kizu-llvm"].ir_ratio_vs_c !== null) {
-      const kl = rt["kizu-llvm"].ir_ratio_vs_c;
-      const kd = rt["kizu-direct"] && rt["kizu-direct"].ir_ratio_vs_c !== null ? `${rt["kizu-direct"].ir_ratio_vs_c.toFixed(2)}×` : "—";
-      const ru = rt["rust"] && rt["rust"].ir_ratio_vs_c !== null ? `${rt["rust"].ir_ratio_vs_c.toFixed(2)}×` : "—";
+    let kpi1 = { label: `Runtime Ir vs ${baseName}`, tag: "kizu-llvm --opt", val: "—", cls: "accent", delta: "no runtime Ir" };
+    const klRatio = runtimeRatio(rt["kizu-llvm"], useO3);
+    if (klRatio !== null && klRatio !== undefined) {
+      const kdRatio = runtimeRatio(rt["kizu-direct"], useO3);
+      const ruRatio = runtimeRatio(rt["rust"], useO3);
+      const kd = kdRatio !== null && kdRatio !== undefined ? `${kdRatio.toFixed(2)}×` : "—";
+      const ru = ruRatio !== null && ruRatio !== undefined ? `${ruRatio.toFixed(2)}×` : "—";
       kpi1 = {
-        label: "Runtime Ir vs C",
-        tag: "kizu-llvm",
-        val: `${kl.toFixed(2)}×`,
+        label: `Runtime Ir vs ${baseName}`,
+        tag: "kizu-llvm --opt",
+        val: `${klRatio.toFixed(2)}×`,
         cls: "accent",
-        delta: `direct ${kd} · rust ${ru}`
+        delta: `direct --opt ${kd} · rust -O3 ${ru}`
       };
     }
 
-    let kpi2 = { label: `Cold Compile Ir (${scale})`, tag: "kizu-direct", val: "—", cls: "cobalt", delta: "no cold Ir" };
+    let kpi2 = { label: `Cold Compile Ir (${scale})`, tag: "kizu-direct (debug)", val: "—", cls: "cobalt", delta: "no cold Ir" };
     const cold = phases.cold || {};
     const kdCold = cold["kizu-direct"] && cold["kizu-direct"].ir;
     const ruCold = cold["rust-debug"] && cold["rust-debug"].ir;
     if (kdCold) {
-      const delta = ruCold ? `rust-dbg ${fmtIrShort(ruCold)} (${(ruCold / kdCold).toFixed(1)}× more)` : "callgrind Ir";
+      const delta = ruCold ? `rust-dbg ${fmtIrShort(ruCold)} (${(ruCold / kdCold).toFixed(1)}× more)` : "debug tier Ir";
       kpi2 = {
         label: `Cold Compile Ir (${scale})`,
-        tag: "kizu-direct",
+        tag: "kizu-direct (debug)",
         val: fmtIr(kdCold),
         cls: "cobalt",
         delta
       };
     }
 
-    let kpi3 = { label: `Edit / No-op Ir (${scale})`, tag: "kizu-direct", val: "—", cls: "", delta: "no incremental Ir" };
+    let kpi3 = { label: `Edit / No-op Ir (${scale})`, tag: "kizu-direct (debug)", val: "—", cls: "", delta: "no incremental Ir" };
     const edit = phases.edit || {};
     const noop = phases.noop || {};
     const kdEdit = edit["kizu-direct"] && edit["kizu-direct"].ir;
@@ -334,26 +452,26 @@
     if (kdEdit) {
       const parts = [];
       if (kdNoop) parts.push(`noop ${fmtIrShort(kdNoop)}`);
-      if (ruEdit) parts.push(`rust 1-fn ${fmtIrShort(ruEdit)}`);
+      if (ruEdit) parts.push(`rust-dbg 1-fn ${fmtIrShort(ruEdit)}`);
       kpi3 = {
         label: `Edit / No-op Ir (${scale})`,
-        tag: "kizu-direct",
+        tag: "kizu-direct (debug)",
         val: fmtIr(kdEdit),
         cls: "",
         delta: parts.join(" · ") || "1-fn edit Ir"
       };
     }
 
-    let kpi4 = { label: `Build Cache (${scale})`, tag: "kizu-direct", val: "—", cls: "", delta: "no cache data" };
+    let kpi4 = { label: `Build Cache (${scale})`, tag: "kizu-direct (debug)", val: "—", cls: "", delta: "no cache data" };
     const kdCache = cache["kizu-direct"] || cache["kizu-llvm"];
     const ruCache = cache["rust-debug"];
     if (kdCache) {
       const delta = ruCache
-        ? `rust target/ ${fmtMb(ruCache.total_mb)} (${(ruCache.total_mb / Math.max(0.001, kdCache.total_mb)).toFixed(1)}×)`
+        ? `rust-dbg target/ ${fmtMb(ruCache.total_mb)} (${(ruCache.total_mb / Math.max(0.001, kdCache.total_mb)).toFixed(1)}×)`
         : `${kdCache.files} files`;
       kpi4 = {
         label: `Build Cache (${scale})`,
-        tag: cache["kizu-direct"] ? "kizu-direct" : "kizu-llvm",
+        tag: cache["kizu-direct"] ? "kizu-direct (debug)" : "kizu-llvm (debug)",
         val: fmtMb(kdCache.total_mb),
         cls: "",
         delta
@@ -398,12 +516,17 @@
 
     const variants = (snap.runtime && snap.runtime.variants) || {};
     const programs = state.data.programs;
+    const useO3 = hasRuntimeBaseO3(snap);
+    const baseKey = useO3 ? "c-O3" : "c-O2";
+    const baseLabel = useO3 ? "c-O3" : "c-O2";
     const allKeys = state.data.runtime_variants.filter((v) => variants[v]);
-    const irKeys = allKeys.filter((v) => variants[v].ir_ratio_vs_c !== null && variants[v].ir_ratio_vs_c !== undefined);
+    const irKeys = allKeys.filter((v) => runtimeRatio(variants[v], useO3) !== null && runtimeRatio(variants[v], useO3) !== undefined);
     const missingIr = allKeys.filter((v) => !irKeys.includes(v));
-    const sortedKeys = irKeys.slice().sort((a, b) => variants[a].ir_ratio_vs_c - variants[b].ir_ratio_vs_c);
+    const sortedKeys = irKeys.slice().sort((a, b) => runtimeRatio(variants[a], useO3) - runtimeRatio(variants[b], useO3));
 
-    sub.textContent = state.rtView === "geomean" ? "Callgrind Ir vs C -O2 · lower is fewer" : "Callgrind B Ir · lower is fewer";
+    sub.textContent = state.rtView === "geomean"
+      ? `--opt / -O3 / -O2 / ReleaseFast · vs ${baseLabel}`
+      : "--opt / -O3 / -O2 / ReleaseFast · B Ir";
 
     let contentHtml = "";
     if (!sortedKeys.length) {
@@ -411,29 +534,34 @@
     } else if (state.rtView === "geomean") {
       const rows = sortedKeys.map((v) => {
         const entry = variants[v];
-        const ratio = entry.ir_ratio_vs_c;
+        const ratio = runtimeRatio(entry, useO3);
         const lines = programs.map((p) => {
           const cell = entry.programs[p];
           if (!cell || cell.ir === null) return `${p}: —`;
-          const r = cell.ir_ratio_vs_c !== null ? ` (${cell.ir_ratio_vs_c.toFixed(2)}×)` : "";
-          return `${p}: ${fmtIr(cell.ir)}${r}`;
+          const r = progRatio(cell, useO3);
+          const rTxt = r !== null && r !== undefined ? ` (${r.toFixed(2)}×)` : "";
+          return `${p}: ${fmtIr(cell.ir)}${rTxt}`;
         });
+        const altRatio = useO3 && entry.ir_ratio_vs_c !== null && entry.ir_ratio_vs_c !== undefined
+          ? `<br>vs c-O2: ${entry.ir_ratio_vs_c.toFixed(3)}×`
+          : "";
         return {
           name: v,
+          display: runtimeLabel(v),
           value: ratio,
           label: `${ratio.toFixed(2)}×`,
-          sub: fmtIrShort(entry.geomean_ir),
-          tip: `<strong>${esc(v)}</strong> · geomean ${ratio.toFixed(3)}× C -O2 (${fmtIr(entry.geomean_ir)})<br>${lines.join("<br>")}`
+          sub: v === baseKey ? "base" : fmtIrShort(entry.geomean_ir),
+          tip: `<strong>${esc(runtimeLabel(v))}</strong> · geomean ${ratio.toFixed(3)}× ${baseLabel} (${fmtIr(entry.geomean_ir)})${altRatio}<br>${lines.join("<br>")}`
         };
       });
-      contentHtml = buildBarsHtml(rows, { refVal: 1.0, minMax: 1.2 });
+      contentHtml = buildBarsHtml(rows, { refVal: 1.0, minMax: 1.2, scale: "lin" });
     } else {
       const bestByProg = {};
       programs.forEach((p) => {
         const vals = sortedKeys.map((v) => variants[v].programs[p] && variants[v].programs[p].ir).filter((x) => x !== null && x !== undefined);
         bestByProg[p] = vals.length ? Math.min(...vals) : null;
       });
-      const bestGm = Math.min(...sortedKeys.map((v) => variants[v].ir_ratio_vs_c));
+      const bestGm = Math.min(...sortedKeys.map((v) => runtimeRatio(variants[v], useO3)));
       const trs = sortedKeys
         .map((v) => {
           const entry = variants[v];
@@ -442,15 +570,18 @@
               const c = entry.programs[p];
               if (!c || c.ir === null) return `<td>—</td>`;
               const isBest = bestByProg[p] !== null && c.ir === bestByProg[p];
-              const tip = `<strong>${esc(v)} · ${esc(p)}</strong><br>Ir: ${c.ir.toLocaleString()}${c.ir_ratio_vs_c !== null ? ` (${c.ir_ratio_vs_c.toFixed(2)}× C -O2)` : ""}<br>.text: ${fmtKb(c.text_bytes)} · spills: ${c.spill_count}`;
+              const pr = progRatio(c, useO3);
+              const rTxt = pr !== null && pr !== undefined ? ` (${pr.toFixed(2)}× ${baseLabel})` : "";
+              const tip = `<strong>${esc(runtimeLabel(v))} · ${esc(p)}</strong><br>Ir: ${c.ir.toLocaleString()}${rTxt}<br>.text: ${fmtKb(c.text_bytes)} · spills: ${c.spill_count}`;
               return `<td class="${isBest ? "best" : ""}" data-tip="${esc(tip)}">${fmtIrShort(c.ir)}</td>`;
             })
             .join("");
-          const gmBest = Math.abs(entry.ir_ratio_vs_c - bestGm) < 0.0005;
+          const gm = runtimeRatio(entry, useO3);
+          const gmBest = Math.abs(gm - bestGm) < 0.0005;
           return `<tr class="${variantClass(v)}">
-            <td><span class="variant-inline"><span class="bar-dot" style="background:${colorOf(v)}"></span>${esc(v)}</span></td>
+            <td><span class="variant-inline"><span class="bar-dot" style="background:${colorOf(v)}"></span>${esc(runtimeLabel(v))}</span></td>
             ${tds}
-            <td class="geo-col ${gmBest ? "best" : ""}">${entry.ir_ratio_vs_c.toFixed(2)}×</td>
+            <td class="geo-col ${gmBest ? "best" : ""}">${gm.toFixed(2)}×</td>
           </tr>`;
         })
         .join("");
@@ -473,7 +604,7 @@
     body.innerHTML = `${contentHtml}
       <div class="quad-foot">
         <div class="quad-foot-left">
-          <span>6-bench Valgrind Callgrind Ir &middot; dashed = 1.00× C -O2</span>
+          <span>6-bench Valgrind Ir &middot; dashed = 1.00× ${esc(baseLabel)} (baseline CPU)</span>
         </div>
         <div class="quad-foot-right">${note}</div>
       </div>`;
@@ -483,7 +614,29 @@
   function renderCompile(snap) {
     const body = document.getElementById("body-compile");
     const sub = document.getElementById("sub-compile");
+    const ctrlTier = document.getElementById("ctrl-cp-tier");
     const ctrlPhase = document.getElementById("ctrl-cp-phase");
+    const ctrlScale = document.getElementById("ctrl-cp-scale");
+
+    const isCheck = state.cpPhase === "check";
+    if (isCheck) {
+      ctrlTier.innerHTML = "";
+    } else {
+      renderSeg(
+        ctrlTier,
+        [
+          { id: "debug", label: "Debug" },
+          { id: "opt", label: "Opt" }
+        ],
+        state.cpTier,
+        (v) => {
+          state.cpTier = v;
+          state.cpScale = "auto";
+          renderCompile(snap);
+        },
+        false
+      );
+    }
 
     renderSeg(
       ctrlPhase,
@@ -496,6 +649,7 @@
       state.cpPhase,
       (v) => {
         state.cpPhase = v;
+        state.cpScale = "auto";
         renderCompile(snap);
       },
       true
@@ -504,12 +658,18 @@
     const cp = snap.compiler || {};
     const scale = cp.scale || snap.scale || "m40";
     const phaseMap = (cp.phases && cp.phases[state.cpPhase]) || {};
-    const keys = state.cpPhase === "check" ? state.data.compile_variants.check : state.data.compile_variants.build;
+    const cv = state.data.compile_variants || {};
+    const keys = isCheck
+      ? (cv.check || [])
+      : state.cpTier === "opt"
+        ? (cv.opt || [])
+        : (cv.debug || []);
+
     const present = keys.filter((k) => phaseMap[k] && phaseMap[k].ir !== null && phaseMap[k].ir !== undefined);
     const unavailable = keys.filter((k) => phaseMap[k] && (phaseMap[k].ir === null || phaseMap[k].ir === undefined));
 
-    const rustKey = state.cpPhase === "check" ? "rust-check" : "rust-debug";
-    const kizuKey = state.cpPhase === "check" ? "kizu-check" : "kizu-direct";
+    const rustKey = isCheck ? "rust-check" : state.cpTier === "opt" ? "rust-release" : "rust-debug";
+    const kizuKey = isCheck ? "kizu-check" : state.cpTier === "opt" ? "kizu-direct-opt" : "kizu-direct";
     const rustRef = phaseMap[rustKey] && phaseMap[rustKey].ir;
     const kizuRef = phaseMap[kizuKey] && phaseMap[kizuKey].ir;
 
@@ -525,13 +685,14 @@
           subTxt = `${vsKizu.toFixed(2)}×`;
         }
         const tipLines = [
-          `<strong>${esc(k)} · ${esc(scale)} · ${esc(state.cpPhase)}</strong>`,
+          `<strong>${esc(compileLabel(k))} · ${esc(scale)} · ${esc(state.cpPhase)}</strong>`,
           `Callgrind Ir: ${ir.toLocaleString()}`
         ];
-        if (vsRust !== null) tipLines.push(`vs ${rustKey}: ${vsRust.toFixed(3)}×`);
-        if (vsKizu !== null) tipLines.push(`vs ${kizuKey}: ${vsKizu.toFixed(3)}×`);
+        if (vsRust !== null) tipLines.push(`vs ${compileLabel(rustKey)}: ${vsRust.toFixed(3)}×`);
+        if (vsKizu !== null) tipLines.push(`vs ${compileLabel(kizuKey)}: ${vsKizu.toFixed(3)}×`);
         return {
           name: k,
+          display: compileLabel(k),
           value: ir,
           label: fmtIr(ir),
           sub: subTxt,
@@ -540,17 +701,35 @@
       })
       .sort((a, b) => a.value - b.value);
 
-    const locBySize = { m10: "~7k LOC", m40: "~28k LOC", m160: "~113k LOC" };
-    sub.textContent = `${scale} (${locBySize[scale] || scale}) · Callgrind Ir`;
+    const scInfo = resolveScale(rows, state.cpScale);
+    renderSeg(
+      ctrlScale,
+      [
+        { id: "lin", label: "Lin" },
+        { id: "log", label: "Log" }
+      ],
+      scInfo.scale,
+      (v) => {
+        state.cpScale = v;
+        renderCompile(snap);
+      },
+      false
+    );
 
+    const tierLabel = isCheck ? "type-check" : state.cpTier === "opt" ? "opt tier" : "debug tier";
+    sub.textContent = `${scale} · ${tierLabel}`;
+
+    const scalePill = scInfo.scale === "log"
+      ? `<span class="foot-pill accent">log${scInfo.auto ? ` (auto · ${scInfo.ratio.toFixed(1)}×)` : ""}</span>`
+      : `<span class="foot-pill">linear</span>`;
     const rightNote = unavailable.length
-      ? `<span class="foot-pill">${esc(unavailable.join(", "))}: valgrind n/a</span>`
-      : `<span>${rows.length} compilers</span>`;
+      ? `${scalePill}<span class="foot-pill">${esc(unavailable.join(", "))}: n/a</span>`
+      : scalePill;
 
-    body.innerHTML = `${buildBarsHtml(rows, { minMax: 1e6 })}
+    body.innerHTML = `${buildBarsHtml(rows, { minMax: 1e6, scale: scInfo.scale })}
       <div class="quad-foot">
         <div class="quad-foot-left">
-          <span>sorted fewest Ir first &middot; ratio vs ${esc(rustRef ? rustKey : kizuKey)}</span>
+          <span>same-tier comparison &middot; ratio vs ${esc(compileLabel(rustRef ? rustKey : kizuKey))}</span>
         </div>
         <div class="quad-foot-right">${rightNote}</div>
       </div>`;
@@ -560,18 +739,40 @@
   function renderCacheCodegen(snap) {
     const body = document.getElementById("body-cache");
     const sub = document.getElementById("sub-cache");
+    const ctrlTier = document.getElementById("ctrl-ca-tier");
     const ctrlMode = document.getElementById("ctrl-ca-mode");
+    const ctrlScale = document.getElementById("ctrl-ca-scale");
+
+    if (state.caMode === "cache") {
+      renderSeg(
+        ctrlTier,
+        [
+          { id: "debug", label: "Debug" },
+          { id: "opt", label: "Opt" }
+        ],
+        state.caTier,
+        (v) => {
+          state.caTier = v;
+          state.caScale = "auto";
+          renderCacheCodegen(snap);
+        },
+        false
+      );
+    } else {
+      ctrlTier.innerHTML = "";
+    }
 
     renderSeg(
       ctrlMode,
       [
-        { id: "cache", label: "Cache MB" },
-        { id: "text", label: ".text KB" },
+        { id: "cache", label: "Cache" },
+        { id: "text", label: ".text" },
         { id: "spills", label: "Spills" }
       ],
       state.caMode,
       (v) => {
         state.caMode = v;
+        state.caScale = "auto";
         renderCacheCodegen(snap);
       },
       true
@@ -582,32 +783,55 @@
 
     if (state.caMode === "cache") {
       const cache = cp.cache || {};
-      const present = state.data.compile_variants.build.filter((k) => cache[k]);
-      const kizuRef = cache["kizu-direct"] || cache["kizu-llvm"];
+      const cv = state.data.compile_variants || {};
+      const keys = state.caTier === "opt" ? (cv.opt || []) : (cv.debug || []);
+      const present = keys.filter((k) => cache[k]);
+      const kizuKey = state.caTier === "opt" ? "kizu-direct-opt" : "kizu-direct";
+      const kizuRef = cache[kizuKey] || cache[state.caTier === "opt" ? "kizu-llvm-opt" : "kizu-llvm"];
       const refVal = kizuRef ? kizuRef[state.caField] : null;
       const rows = present
         .map((k) => {
           const e = cache[k];
           const val = e[state.caField];
-          const ratio = refVal && refVal > 0 && k !== "kizu-direct" ? `${(val / refVal).toFixed(1)}×` : "";
+          const ratio = refVal && refVal > 0 && k !== kizuKey ? `${(val / refVal).toFixed(1)}×` : k === kizuKey ? "base" : "";
           return {
             name: k,
+            display: compileLabel(k),
             value: val,
             label: fmtMb(val),
             sub: ratio,
-            tip: `<strong>${esc(k)} · ${esc(scale)}</strong><br>Total cache: ${e.total_mb.toFixed(2)} MB<br>Project delta: ${e.project_mb.toFixed(2)} MB<br>Seed: ${e.seed_mb.toFixed(2)} MB<br>Files: ${e.files.toLocaleString()}`
+            tip: `<strong>${esc(compileLabel(k))} · ${esc(scale)}</strong><br>Total cache: ${e.total_mb.toFixed(2)} MB<br>Project delta: ${e.project_mb.toFixed(2)} MB<br>Seed: ${e.seed_mb.toFixed(2)} MB<br>Files: ${e.files.toLocaleString()}`
           };
         })
         .sort((a, b) => a.value - b.value);
 
-      sub.textContent = `${scale} post-cold disk footprint`;
-      body.innerHTML = `${buildBarsHtml(rows, { minMax: 0.5 })}
+      const scInfo = resolveScale(rows, state.caScale);
+      renderSeg(
+        ctrlScale,
+        [
+          { id: "lin", label: "Lin" },
+          { id: "log", label: "Log" }
+        ],
+        scInfo.scale,
+        (v) => {
+          state.caScale = v;
+          renderCacheCodegen(snap);
+        },
+        false
+      );
+
+      sub.textContent = `${scale} ${state.caTier} cache MB`;
+      const scalePill = scInfo.scale === "log"
+        ? `<span class="foot-pill accent">log${scInfo.auto ? ` (auto · ${scInfo.ratio.toFixed(1)}×)` : ""}</span>`
+        : `<span class="foot-pill">linear</span>`;
+      body.innerHTML = `${buildBarsHtml(rows, { minMax: 0.5, scale: scInfo.scale })}
         <div class="quad-foot">
           <div class="quad-foot-left">
-            <span>${state.caField === "project_mb" ? "project delta" : "total cache"} &middot; ratio vs kizu-direct</span>
+            <span>${state.caField === "project_mb" ? "project delta" : "total cache"} &middot; vs ${esc(compileLabel(kizuKey))}</span>
           </div>
           <div class="quad-foot-right">
-            <button type="button" class="inline-btn" data-toggle-cafield="1">${state.caField === "total_mb" ? "Show delta" : "Show total"}</button>
+            ${scalePill}
+            <button type="button" class="inline-btn" data-toggle-cafield="1">${state.caField === "total_mb" ? "Delta" : "Total"}</button>
           </div>
         </div>`;
       const fbtn = body.querySelector("[data-toggle-cafield]");
@@ -626,31 +850,51 @@
     const rtKeys = state.data.runtime_variants.filter((v) => variants[v]);
 
     if (state.caMode === "text") {
-      const cRef = variants["c-O2"] && variants["c-O2"].geomean_text_bytes;
+      const baseKey = variants["c-O3"] ? "c-O3" : "c-O2";
+      const cRef = variants[baseKey] && variants[baseKey].geomean_text_bytes;
       const rows = rtKeys
         .filter((v) => variants[v].geomean_text_bytes !== null && variants[v].geomean_text_bytes !== undefined)
         .map((v) => {
           const e = variants[v];
-          const ratio = cRef && v !== "c-O2" ? `${(e.geomean_text_bytes / cRef).toFixed(2)}×` : v === "c-O2" ? "base" : "";
+          const ratio = cRef && v !== baseKey ? `${(e.geomean_text_bytes / cRef).toFixed(1)}×` : v === baseKey ? "base" : "";
           const lines = programs.map((p) => {
             const b = e.programs[p];
             return `${p}: ${fmtKb(b && b.text_bytes)} (bin ${fmtKb(b && b.binary_bytes)})`;
           });
           return {
             name: v,
+            display: runtimeLabel(v),
             value: e.geomean_text_bytes / 1024,
             label: fmtKb(e.geomean_text_bytes),
             sub: ratio,
-            tip: `<strong>${esc(v)} · geomean .text</strong><br>${lines.join("<br>")}`
+            tip: `<strong>${esc(runtimeLabel(v))} · geomean .text</strong><br>${lines.join("<br>")}`
           };
         })
         .sort((a, b) => a.value - b.value);
 
-      sub.textContent = "6-bench geomean .text section";
-      body.innerHTML = `${buildBarsHtml(rows, { minMax: 1 })}
+      const scInfo = resolveScale(rows, state.caScale);
+      renderSeg(
+        ctrlScale,
+        [
+          { id: "lin", label: "Lin" },
+          { id: "log", label: "Log" }
+        ],
+        scInfo.scale,
+        (v) => {
+          state.caScale = v;
+          renderCacheCodegen(snap);
+        },
+        false
+      );
+
+      sub.textContent = "runtime --opt geomean .text";
+      const scalePill = scInfo.scale === "log"
+        ? `<span class="foot-pill accent">log${scInfo.auto ? ` (auto · ${scInfo.ratio.toFixed(1)}×)` : ""}</span>`
+        : `<span class="foot-pill">linear</span>`;
+      body.innerHTML = `${buildBarsHtml(rows, { minMax: 1, scale: scInfo.scale })}
         <div class="quad-foot">
-          <div class="quad-foot-left"><span>ELF .text size &middot; ratio vs C -O2</span></div>
-          <div class="quad-foot-right"><span>${rows.length} variants</span></div>
+          <div class="quad-foot-left"><span>ELF .text section &middot; ratio vs ${esc(baseKey)}</span></div>
+          <div class="quad-foot-right">${scalePill}</div>
         </div>`;
       bindTips(body);
       return;
@@ -666,19 +910,38 @@
         });
         return {
           name: v,
+          display: runtimeLabel(v),
           value: e.spill_total,
           label: `${e.spill_total.toLocaleString()}`,
           sub: "spills",
-          tip: `<strong>${esc(v)} · total stack spills</strong><br>${lines.join("<br>")}`
+          tip: `<strong>${esc(runtimeLabel(v))} · total stack spills</strong><br>${lines.join("<br>")}`
         };
       })
       .sort((a, b) => a.value - b.value);
 
-    sub.textContent = "6-bench static stack spill count";
-    body.innerHTML = `${buildBarsHtml(rows, { minMax: 10 })}
+    const scInfo = resolveScale(rows, state.caScale);
+    renderSeg(
+      ctrlScale,
+      [
+        { id: "lin", label: "Lin" },
+        { id: "log", label: "Log" }
+      ],
+      scInfo.scale,
+      (v) => {
+        state.caScale = v;
+        renderCacheCodegen(snap);
+      },
+      false
+    );
+
+    sub.textContent = "runtime --opt static spills";
+    const scalePill = scInfo.scale === "log"
+      ? `<span class="foot-pill accent">log${scInfo.auto ? ` (auto · ${scInfo.ratio.toFixed(1)}×)` : ""}</span>`
+      : `<span class="foot-pill">linear</span>`;
+    body.innerHTML = `${buildBarsHtml(rows, { minMax: 10, scale: scInfo.scale })}
       <div class="quad-foot">
         <div class="quad-foot-left"><span>disassembled benchmark functions &middot; lower is fewer</span></div>
-        <div class="quad-foot-right"><span>${rows.length} variants</span></div>
+        <div class="quad-foot-right">${scalePill}</div>
       </div>`;
     bindTips(body);
   }
@@ -686,7 +949,26 @@
   function renderHistory(snap) {
     const body = document.getElementById("body-history");
     const sub = document.getElementById("sub-history");
+    const ctrlTier = document.getElementById("ctrl-hi-tier");
     const ctrlMetric = document.getElementById("ctrl-hi-metric");
+
+    if (state.hiMetric === "runtime") {
+      ctrlTier.innerHTML = "";
+    } else {
+      renderSeg(
+        ctrlTier,
+        [
+          { id: "debug", label: "Debug" },
+          { id: "opt", label: "Opt" }
+        ],
+        state.hiTier,
+        (v) => {
+          state.hiTier = v;
+          renderHistory(snap);
+        },
+        false
+      );
+    }
 
     renderSeg(
       ctrlMetric,
@@ -709,22 +991,25 @@
     const tipLabels = snaps.map((s) => `${snapLabel(s)} (${shortDate(s)})`);
 
     if (state.hiMetric === "runtime") {
-      const keys = ["kizu-llvm", "kizu-direct", "rust", "c-O2"];
+      const useO3 = hasRuntimeBaseO3(snap);
+      const baseKey = useO3 ? "c-O3" : "c-O2";
+      const keys = ["kizu-llvm", "kizu-direct", "rust", baseKey];
       const series = keys
         .map((k) => ({
           name: k,
+          label: runtimeLabel(k),
           color: colorOf(k),
-          points: snaps.map((s) => (s.runtime && s.runtime.variants[k] ? s.runtime.variants[k].ir_ratio_vs_c : null)),
-          dashed: k === "c-O2",
+          points: snaps.map((s) => runtimeRatio(s.runtime && s.runtime.variants[k], useO3)),
+          dashed: k === baseKey,
           width: k.startsWith("kizu") ? 2.4 : 1.7
         }))
         .filter((s) => s.points.some((v) => v !== null && v !== undefined));
 
-      sub.textContent = `${snaps.length} snapshot${snaps.length === 1 ? "" : "s"} · 0%-noise`;
+      sub.textContent = `--opt vs ${baseKey} · ${snaps.length} snapshots`;
       const legend = `<div class="legend-row">${series
         .map((s) => {
           const cur = s.points[selIdx >= 0 ? selIdx : s.points.length - 1];
-          return `<span class="legend-item"><span class="bar-dot" style="background:${s.color}"></span>${esc(s.name)} <strong>${cur !== null && cur !== undefined ? cur.toFixed(2) + "×" : "—"}</strong></span>`;
+          return `<span class="legend-item"><span class="bar-dot" style="background:${s.color}"></span>${esc(s.label)} <strong>${cur !== null && cur !== undefined ? cur.toFixed(2) + "×" : "—"}</strong></span>`;
         })
         .join("")}</div>`;
 
@@ -740,7 +1025,7 @@
         })}</div>
       </div>
       <div class="quad-foot">
-        <div class="quad-foot-left"><span>Colab Linux x86_64 &middot; single canonical track</span></div>
+        <div class="quad-foot-left"><span>same-tier --opt runtime &middot; Colab Linux x86_64</span></div>
         <div class="quad-foot-right"><span class="foot-pill">0.00% noise</span></div>
       </div>`;
       bindTips(body);
@@ -748,30 +1033,28 @@
     }
 
     if (state.hiMetric === "compile") {
-      const specs = [
-        { name: "kizu-direct", phase: "cold", key: "kizu-direct" },
-        { name: "kizu-llvm", phase: "cold", key: "kizu-llvm" },
-        { name: "rust-debug", phase: "cold", key: "rust-debug" },
-        { name: "kizu-check", phase: "check", key: "kizu-check" }
-      ];
-      const series = specs
-        .map((sp) => ({
-          name: sp.name,
-          color: colorOf(sp.name),
+      const keys = state.hiTier === "opt"
+        ? ["kizu-direct-opt", "kizu-llvm-opt", "rust-release", "c-O3"]
+        : ["kizu-direct", "kizu-llvm", "rust-debug", "go-noopt"];
+      const series = keys
+        .map((k) => ({
+          name: k,
+          label: compileLabel(k),
+          color: colorOf(k),
           points: snaps.map((s) => {
-            const p = s.compiler && s.compiler.phases && s.compiler.phases[sp.phase];
-            return p && p[sp.key] ? p[sp.key].ir : null;
+            const p = s.compiler && s.compiler.phases && s.compiler.phases.cold;
+            return p && p[k] ? p[k].ir : null;
           }),
-          dashed: sp.phase === "check",
-          width: sp.name.startsWith("kizu") ? 2.4 : 1.7
+          width: k.startsWith("kizu") ? 2.4 : 1.7
         }))
         .filter((s) => s.points.some((v) => v !== null && v !== undefined));
 
-      sub.textContent = `${snap.scale} cold & check Ir · ${snaps.length} snapshots`;
+      const tierTxt = state.hiTier === "opt" ? "opt cold" : "debug cold";
+      sub.textContent = `${snap.scale} ${tierTxt} · ${snaps.length} snapshots`;
       const legend = `<div class="legend-row">${series
         .map((s) => {
           const cur = s.points[selIdx >= 0 ? selIdx : s.points.length - 1];
-          return `<span class="legend-item"><span class="bar-dot" style="background:${s.color}"></span>${esc(s.name)} <strong>${fmtIrShort(cur)}</strong></span>`;
+          return `<span class="legend-item"><span class="bar-dot" style="background:${s.color}"></span>${esc(s.label)} <strong>${fmtIrShort(cur)}</strong></span>`;
         })
         .join("")}</div>`;
 
@@ -786,29 +1069,31 @@
         })}</div>
       </div>
       <div class="quad-foot">
-        <div class="quad-foot-left"><span>${esc(snap.scale)} Callgrind Ir &middot; single canonical track</span></div>
+        <div class="quad-foot-left"><span>same-tier ${esc(state.hiTier)} cold Ir &middot; never mixes debug &amp; opt</span></div>
         <div class="quad-foot-right"><span class="foot-pill">0.00% noise</span></div>
       </div>`;
       bindTips(body);
       return;
     }
 
-    const cacheKeys = ["kizu-direct", "kizu-llvm", "rust-debug", "zig-debug", "go-noopt"];
+    const cacheKeys = state.hiTier === "opt"
+      ? ["kizu-direct-opt", "kizu-llvm-opt", "rust-release", "go"]
+      : ["kizu-direct", "kizu-llvm", "rust-debug", "go-noopt"];
     const series = cacheKeys
       .map((k) => ({
         name: k,
+        label: compileLabel(k),
         color: colorOf(k),
         points: snaps.map((s) => (s.compiler && s.compiler.cache && s.compiler.cache[k] ? s.compiler.cache[k].total_mb : null)),
         width: k.startsWith("kizu") ? 2.4 : 1.7
       }))
       .filter((s) => s.points.some((v) => v !== null && v !== undefined));
 
-    sub.textContent = `${snap.scale} cache MB · ${snaps.length} snapshots`;
+    sub.textContent = `${snap.scale} ${state.hiTier} cache MB · ${snaps.length} snapshots`;
     const legend = `<div class="legend-row">${series
-      .slice(0, 4)
       .map((s) => {
         const cur = s.points[selIdx >= 0 ? selIdx : s.points.length - 1];
-        return `<span class="legend-item"><span class="bar-dot" style="background:${s.color}"></span>${esc(s.name)} <strong>${fmtMb(cur)}</strong></span>`;
+        return `<span class="legend-item"><span class="bar-dot" style="background:${s.color}"></span>${esc(s.label)} <strong>${fmtMb(cur)}</strong></span>`;
       })
       .join("")}</div>`;
 
@@ -823,7 +1108,7 @@
       })}</div>
     </div>
     <div class="quad-foot">
-      <div class="quad-foot-left"><span>exact deduplicated bytes &middot; single canonical track</span></div>
+      <div class="quad-foot-left"><span>same-tier ${esc(state.hiTier)} deduplicated cache MB</span></div>
       <div class="quad-foot-right"><span class="foot-pill">0.00% noise</span></div>
     </div>`;
     bindTips(body);
@@ -876,20 +1161,20 @@
         <h3>Single-Track Deterministic Measurement</h3>
         <div class="method-grid">
           <div class="method-card">
-            <h4>Zero-Noise Callgrind Ir</h4>
-            <p>All runtime and compile numbers are measured on Google Colab Linux x86_64 via <code>valgrind --tool=callgrind</code>, counting executed CPU instructions (<code>Ir</code>). Instruction counts are invariant to shared-cloud CPU generation, turbo boost, and neighbor load (0.00% noise).</p>
+            <h4>Zero-Noise Valgrind Ir</h4>
+            <p>All runtime and compile numbers are measured on Google Colab Linux x86_64 via Valgrind instruction counting (<code>Ir</code>). Instruction counts are invariant to shared-cloud CPU generation, turbo boost, and neighbor load (0.00% noise).</p>
           </div>
           <div class="method-card">
             <h4>Honest Trade-Off</h4>
             <p><code>Ir</code> measures work executed, not wall-clock time. Microarchitectural effects — IPC, branch prediction, cache latency, memory bandwidth, and SIMD width — are not captured by instruction count alone.</p>
           </div>
           <div class="method-card">
-            <h4>Exact Cache, .text &amp; Spills</h4>
-            <p>Build cache sizes measure exact inode-deduplicated bytes after a cold <code>m40</code> (~28k LOC) build from warmed stdlib seeds. Codegen metrics record ELF <code>.text</code> bytes, binary size, and static stack spill instructions from disassembly.</p>
+            <h4>c-O3 vs c-O2 &amp; Same-Tier Fairness</h4>
+            <p><code>c-O3</code> (<code>clang -O3</code>, baseline x86_64 CPU without <code>-march=native</code>) matches the optimization level of <code>kizu-llvm --opt</code> and <code>rust -O3</code> (<code>-C opt-level=3</code>), while <code>c-O2</code> (<code>clang -O2</code>) is kept alongside as the conservative C baseline. Compile, Cache, and History strictly separate <code>Debug</code> and <code>Opt</code> tiers so optimization levels are never mixed.</p>
           </div>
           <div class="method-card">
-            <h4>Pinned Fair Baselines</h4>
-            <p><code>kizu</code>, <code>zig</code>, and <code>go</code> are pinned by SHA-256 in <code>kugi.toml</code> + <code>kugi.lock</code> alongside system <code>clang</code> and <code>rustc</code>/<code>cargo</code>. Every runtime benchmark prevents constant folding via <code>argc - 1</code> and verifies identical stdout.</p>
+            <h4>Auto Log Scale &amp; Exact Artifacts</h4>
+            <p>Horizontal bar charts automatically switch to <code>Log</code> scale when <code>max / median &ge; 6</code> (toggleable via <code>Lin | Log</code>) so 10&times;&ndash;100&times; outliers never flatten smaller bars while right-hand labels always show exact values. Build cache measures inode-deduplicated bytes after cold <code>m40</code> (~28k LOC) builds.</p>
           </div>
         </div>
       </div>
@@ -905,6 +1190,8 @@
     if (!snap || !snap.runtime) return;
     const variants = snap.runtime.variants || {};
     const programs = state.data.programs;
+    const useO3 = hasRuntimeBaseO3(snap);
+    const baseLabel = useO3 ? "c-O3" : "c-O2";
     const keys = state.data.runtime_variants.filter((v) => variants[v]);
     const bestByProg = {};
     programs.forEach((p) => {
@@ -920,13 +1207,15 @@
             const c = e.programs[p];
             if (!c || c.ir === null) return `<td>—</td>`;
             const best = bestByProg[p] !== null && c.ir === bestByProg[p] ? "best" : "";
-            const r = c.ir_ratio_vs_c !== null ? ` <span class="detail-muted">(${c.ir_ratio_vs_c.toFixed(2)}×)</span>` : "";
+            const pr = progRatio(c, useO3);
+            const r = pr !== null && pr !== undefined ? ` <span class="detail-muted">(${pr.toFixed(2)}×)</span>` : "";
             return `<td class="${best}">${fmtIrShort(c.ir)}${r}</td>`;
           })
           .join("");
-        const gm = e.ir_ratio_vs_c !== null ? `${e.ir_ratio_vs_c.toFixed(2)}×` : "—";
+        const gmVal = runtimeRatio(e, useO3);
+        const gm = gmVal !== null && gmVal !== undefined ? `${gmVal.toFixed(2)}×` : "—";
         return `<tr>
-          <td><span class="variant-inline"><span class="bar-dot" style="background:${colorOf(v)}"></span><strong>${esc(v)}</strong></span></td>
+          <td><span class="variant-inline"><span class="bar-dot" style="background:${colorOf(v)}"></span><strong>${esc(runtimeLabel(v))}</strong></span></td>
           ${cells}
           <td><strong>${gm}</strong></td>
           <td>${fmtKb(e.geomean_text_bytes)}</td>
@@ -936,11 +1225,11 @@
       .join("");
 
     const html = `<div class="modal-section">
-      <h3>Runtime Callgrind Ir, .text &amp; Spills</h3>
-      <p class="modal-note">Executed instructions (Ir) and ratio vs <code>c-O2</code> across all 6 benchmarks.</p>
+      <h3>Runtime Callgrind Ir, .text &amp; Spills (--opt / -O3 / -O2 / ReleaseFast)</h3>
+      <p class="modal-note">Executed instructions (Ir) and ratio vs <code>${esc(baseLabel)}</code> (baseline CPU) across all 6 benchmarks.</p>
       <div class="table-scroll">
         <table class="detail-table">
-          <thead><tr><th>Variant</th>${programs.map((p) => `<th>${esc(p)}</th>`).join("")}<th>Geomean</th><th>.text geo</th><th>Spills</th></tr></thead>
+          <thead><tr><th>Variant</th>${programs.map((p) => `<th>${esc(p)}</th>`).join("")}<th>Geo vs ${esc(baseLabel)}</th><th>.text geo</th><th>Spills</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
       </div>
@@ -952,17 +1241,20 @@
     const snap = currentSnap();
     if (!snap || !snap.compiler) return;
     const phases = snap.compiler.phases || {};
+    const cv = state.data.compile_variants || {};
     const defs = [
-      ["cold", "Cold Build (from warmed stdlib seed)", state.data.compile_variants.build],
-      ["edit", "1-Function Edit (incremental rebuild)", state.data.compile_variants.build],
-      ["noop", "Unchanged (no-op rebuild)", state.data.compile_variants.build],
-      ["check", "Type-Check Only", state.data.compile_variants.check]
+      ["cold", "Debug Tier — Cold Build", cv.debug || [], "rust-debug"],
+      ["cold", "Opt Tier — Cold Build", cv.opt || [], "rust-release"],
+      ["edit", "Debug Tier — 1-Function Edit", cv.debug || [], "rust-debug"],
+      ["edit", "Opt Tier — 1-Function Edit", cv.opt || [], "rust-release"],
+      ["noop", "Debug Tier — Unchanged Rebuild", cv.debug || [], "rust-debug"],
+      ["noop", "Opt Tier — Unchanged Rebuild", cv.opt || [], "rust-release"],
+      ["check", "Type-Check Only", cv.check || [], "rust-check"]
     ];
 
     const sections = defs
-      .map(([ph, title, keys]) => {
+      .map(([ph, title, keys, rustKey]) => {
         const pm = phases[ph] || {};
-        const rustKey = ph === "check" ? "rust-check" : "rust-debug";
         const rustRef = pm[rustKey] && pm[rustKey].ir;
         const present = keys.filter((k) => pm[k]);
         if (!present.length) return "";
@@ -972,7 +1264,7 @@
             const irStr = e.ir !== null && e.ir !== undefined ? e.ir.toLocaleString() : `— (${esc(e.reason || "n/a")})`;
             const ratio = e.ir && rustRef ? `${(e.ir / rustRef).toFixed(2)}×` : "—";
             return `<tr>
-              <td><span class="variant-inline"><span class="bar-dot" style="background:${colorOf(k)}"></span>${esc(k)}</span></td>
+              <td><span class="variant-inline"><span class="bar-dot" style="background:${colorOf(k)}"></span>${esc(compileLabel(k))}</span></td>
               <td>${irStr}</td>
               <td>${e.ir ? fmtIr(e.ir) : "—"}</td>
               <td>${ratio}</td>
@@ -983,7 +1275,7 @@
           <h3>${esc(title)}</h3>
           <div class="table-scroll">
             <table class="detail-table">
-              <thead><tr><th>Toolchain</th><th>Exact Ir</th><th>Compact</th><th>vs ${esc(rustKey)}</th></tr></thead>
+              <thead><tr><th>Toolchain</th><th>Exact Ir</th><th>Compact</th><th>vs ${esc(compileLabel(rustKey))}</th></tr></thead>
               <tbody>${rows}</tbody>
             </table>
           </div>
@@ -998,19 +1290,32 @@
     const snap = currentSnap();
     if (!snap) return;
     const cache = (snap.compiler && snap.compiler.cache) || {};
-    const cacheRows = state.data.compile_variants.build
-      .filter((k) => cache[k])
-      .map((k) => {
-        const e = cache[k];
-        return `<tr>
-          <td><span class="variant-inline"><span class="bar-dot" style="background:${colorOf(k)}"></span>${esc(k)}</span></td>
-          <td>${e.total_mb.toFixed(2)} MB</td>
-          <td>${e.project_mb.toFixed(2)} MB</td>
-          <td>${e.seed_mb.toFixed(2)} MB</td>
-          <td>${e.files.toLocaleString()}</td>
-        </tr>`;
-      })
-      .join("");
+    const cv = state.data.compile_variants || {};
+    const buildCacheTable = (title, keys) => {
+      const present = keys.filter((k) => cache[k]);
+      if (!present.length) return "";
+      const rows = present
+        .map((k) => {
+          const e = cache[k];
+          return `<tr>
+            <td><span class="variant-inline"><span class="bar-dot" style="background:${colorOf(k)}"></span>${esc(compileLabel(k))}</span></td>
+            <td>${e.total_mb.toFixed(2)} MB</td>
+            <td>${e.project_mb.toFixed(2)} MB</td>
+            <td>${e.seed_mb.toFixed(2)} MB</td>
+            <td>${e.files.toLocaleString()}</td>
+          </tr>`;
+        })
+        .join("");
+      return `<div class="modal-section">
+        <h3>${esc(title)}</h3>
+        <div class="table-scroll">
+          <table class="detail-table">
+            <thead><tr><th>Toolchain</th><th>Total</th><th>Project Delta</th><th>Seed</th><th>Files</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+      </div>`;
+    };
 
     const variants = (snap.runtime && snap.runtime.variants) || {};
     const codegenRows = state.data.runtime_variants
@@ -1018,7 +1323,7 @@
       .map((v) => {
         const e = variants[v];
         return `<tr>
-          <td><span class="variant-inline"><span class="bar-dot" style="background:${colorOf(v)}"></span>${esc(v)}</span></td>
+          <td><span class="variant-inline"><span class="bar-dot" style="background:${colorOf(v)}"></span>${esc(runtimeLabel(v))}</span></td>
           <td>${fmtKb(e.geomean_text_bytes)}</td>
           <td>${fmtKb(e.geomean_binary_bytes)}</td>
           <td>${e.spill_total !== null ? e.spill_total.toLocaleString() : "—"}</td>
@@ -1027,17 +1332,10 @@
       .join("");
 
     const html = `
+      ${buildCacheTable(`Debug Tier Build Cache (${snap.scale})`, cv.debug || [])}
+      ${buildCacheTable(`Opt Tier Build Cache (${snap.scale})`, cv.opt || [])}
       <div class="modal-section">
-        <h3>Build Cache Footprint (${esc(snap.scale)})</h3>
-        <div class="table-scroll">
-          <table class="detail-table">
-            <thead><tr><th>Toolchain</th><th>Total</th><th>Project Delta</th><th>Seed</th><th>Files</th></tr></thead>
-            <tbody>${cacheRows}</tbody>
-          </table>
-        </div>
-      </div>
-      <div class="modal-section">
-        <h3>Runtime Codegen Size &amp; Register Spills</h3>
+        <h3>Runtime Codegen Size &amp; Register Spills (--opt / -O3 / -O2 / ReleaseFast)</h3>
         <div class="table-scroll">
           <table class="detail-table">
             <thead><tr><th>Variant</th><th>Geomean .text</th><th>Geomean Binary</th><th>Total Spills</th></tr></thead>
@@ -1050,6 +1348,8 @@
 
   function openHistoryModal(opener) {
     const snaps = state.data.snapshots;
+    const useO3 = snaps.length ? hasRuntimeBaseO3(snaps[snaps.length - 1]) : false;
+    const baseLabel = useO3 ? "c-O3" : "c-O2";
     const rows = snaps
       .slice()
       .reverse()
@@ -1058,8 +1358,10 @@
         const cold = (s.compiler && s.compiler.phases && s.compiler.phases.cold) || {};
         const edit = (s.compiler && s.compiler.phases && s.compiler.phases.edit) || {};
         const cache = (s.compiler && s.compiler.cache) || {};
-        const kl = v["kizu-llvm"] && v["kizu-llvm"].ir_ratio_vs_c !== null ? `${v["kizu-llvm"].ir_ratio_vs_c.toFixed(2)}×` : "—";
-        const kd = v["kizu-direct"] && v["kizu-direct"].ir_ratio_vs_c !== null ? `${v["kizu-direct"].ir_ratio_vs_c.toFixed(2)}×` : "—";
+        const klR = runtimeRatio(v["kizu-llvm"], useO3);
+        const kdR = runtimeRatio(v["kizu-direct"], useO3);
+        const kl = klR !== null && klR !== undefined ? `${klR.toFixed(2)}×` : "—";
+        const kd = kdR !== null && kdR !== undefined ? `${kdR.toFixed(2)}×` : "—";
         const kdCold = cold["kizu-direct"] && cold["kizu-direct"].ir ? fmtIrShort(cold["kizu-direct"].ir) : "—";
         const kdEdit = edit["kizu-direct"] && edit["kizu-direct"].ir ? fmtIrShort(edit["kizu-direct"].ir) : "—";
         const kdCache = cache["kizu-direct"] ? fmtMb(cache["kizu-direct"].total_mb) : "—";
@@ -1079,10 +1381,10 @@
 
     const html = `<div class="modal-section">
       <h3>Canonical Colab Snapshots (${snaps.length})</h3>
-      <p class="modal-note">Click any snapshot to inspect it in the cockpit. All rows are 0%-noise Colab Linux x86_64 Callgrind Ir measurements.</p>
+      <p class="modal-note">Click any snapshot to inspect it in the cockpit. Runtime ratios are vs <code>${esc(baseLabel)}</code>; compile &amp; cache columns show debug tier (<code>kizu-direct (debug)</code>).</p>
       <div class="table-scroll">
         <table class="detail-table">
-          <thead><tr><th>Snapshot</th><th>Date</th><th>llvm Ir</th><th>direct Ir</th><th>direct cold</th><th>direct 1-fn</th><th>cache</th><th>direct spills</th></tr></thead>
+          <thead><tr><th>Snapshot</th><th>Date</th><th>llvm --opt</th><th>direct --opt</th><th>direct (dbg) cold</th><th>direct (dbg) 1-fn</th><th>dbg cache</th><th>direct spills</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
       </div>

@@ -26,6 +26,7 @@
       "kizu-llvm",
       "rust",
       "c-O2",
+      "c-O3",
       "zig-fast",
       "go"
     ],
@@ -63,7 +64,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 1.0378
         },
         "sieve": {
           "binary_bytes": 90448,
@@ -83,7 +85,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 2.4201
         },
         "matmul": {
           "binary_bytes": 90448,
@@ -103,7 +106,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 3.7266
         },
         "collatz": {
           "binary_bytes": 90416,
@@ -122,7 +126,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 1.108
         },
         "nbody": {
           "binary_bytes": 90448,
@@ -142,7 +147,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 2.4116
         },
         "binarytrees": {
           "binary_bytes": 94848,
@@ -164,7 +170,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 1.4901
         }
       },
       "geomean": {
@@ -173,7 +180,8 @@
         "spill_count": null,
         "spill_total": 114,
         "callgrind_ir": 16145740035.88,
-        "ir_ratio_vs_c": 1.8508
+        "ir_ratio_vs_c": 1.8508,
+        "ir_ratio_vs_c_o3": 1.8276
       }
     },
     "kizu-llvm": {
@@ -196,7 +204,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 1.0494
         },
         "sieve": {
           "binary_bytes": 90304,
@@ -215,7 +224,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 0.9589
         },
         "matmul": {
           "binary_bytes": 90304,
@@ -234,7 +244,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 1.2498
         },
         "collatz": {
           "binary_bytes": 90304,
@@ -253,7 +264,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 1.0
         },
         "nbody": {
           "binary_bytes": 90304,
@@ -272,7 +284,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 0.8383
         },
         "binarytrees": {
           "binary_bytes": 94592,
@@ -293,7 +306,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 1.1375
         }
       },
       "geomean": {
@@ -302,7 +316,8 @@
         "spill_count": 62.02,
         "spill_total": 391,
         "callgrind_ir": 9106028943.74,
-        "ir_ratio_vs_c": 1.0439
+        "ir_ratio_vs_c": 1.0439,
+        "ir_ratio_vs_c_o3": 1.0308
       }
     },
     "rust": {
@@ -326,7 +341,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 1.0
         },
         "sieve": {
           "binary_bytes": 13254040,
@@ -346,7 +362,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 1.0
         },
         "matmul": {
           "binary_bytes": 13254048,
@@ -366,7 +383,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 1.2534
         },
         "collatz": {
           "binary_bytes": 13254048,
@@ -386,7 +404,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 0.9998
         },
         "nbody": {
           "binary_bytes": 13254040,
@@ -406,7 +425,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 0.835
         },
         "binarytrees": {
           "binary_bytes": 13254480,
@@ -428,7 +448,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 1.084
         }
       },
       "geomean": {
@@ -437,7 +458,8 @@
         "spill_count": 20.69,
         "spill_total": 190,
         "callgrind_ir": 9021710146.47,
-        "ir_ratio_vs_c": 1.0342
+        "ir_ratio_vs_c": 1.0342,
+        "ir_ratio_vs_c_o3": 1.0212
       }
     },
     "c-O2": {
@@ -460,7 +482,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 1.0
         },
         "sieve": {
           "binary_bytes": 16088,
@@ -479,7 +502,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 1.0
         },
         "matmul": {
           "binary_bytes": 16088,
@@ -498,7 +522,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 1.0
         },
         "collatz": {
           "binary_bytes": 16016,
@@ -517,7 +542,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 1.0
         },
         "nbody": {
           "binary_bytes": 16008,
@@ -536,7 +562,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 0.925
         },
         "binarytrees": {
           "binary_bytes": 16208,
@@ -557,7 +584,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 1.0022
         }
       },
       "geomean": {
@@ -566,7 +594,8 @@
         "spill_count": null,
         "spill_total": 56,
         "callgrind_ir": 8723428170.73,
-        "ir_ratio_vs_c": 1.0
+        "ir_ratio_vs_c": 1.0,
+        "ir_ratio_vs_c_o3": 0.9874
       }
     },
     "zig-fast": {
@@ -589,7 +618,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 1.0189
         },
         "sieve": {
           "binary_bytes": 3685984,
@@ -608,7 +638,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 1.0637
         },
         "matmul": {
           "binary_bytes": 3686152,
@@ -627,7 +658,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 1.0002
         },
         "collatz": {
           "binary_bytes": 3685048,
@@ -646,7 +678,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 0.9993
         },
         "nbody": {
           "binary_bytes": 3694384,
@@ -665,7 +698,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 0.7883
         },
         "binarytrees": {
           "binary_bytes": 3688016,
@@ -686,7 +720,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 1.021
         }
       },
       "geomean": {
@@ -695,7 +730,8 @@
         "spill_count": null,
         "spill_total": 0,
         "callgrind_ir": 8634600328.57,
-        "ir_ratio_vs_c": 0.9898
+        "ir_ratio_vs_c": 0.9898,
+        "ir_ratio_vs_c_o3": 0.9774
       }
     },
     "go": {
@@ -718,7 +754,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 1.434
         },
         "sieve": {
           "binary_bytes": 2355207,
@@ -738,7 +775,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 1.9097
         },
         "matmul": {
           "binary_bytes": 2360174,
@@ -757,7 +795,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 2.4904
         },
         "collatz": {
           "binary_bytes": 2355273,
@@ -776,7 +815,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 1.2564
         },
         "nbody": {
           "binary_bytes": 2360318,
@@ -797,7 +837,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 1.1788
         },
         "binarytrees": {
           "binary_bytes": 2359599,
@@ -816,7 +857,8 @@
           "mca": {
             "total_cycles": null,
             "reason": "llvm-mca unavailable"
-          }
+          },
+          "ir_ratio_vs_c_o3": 1.903
         }
       },
       "geomean": {
@@ -825,7 +867,144 @@
         "spill_count": 8.94,
         "spill_total": 85,
         "callgrind_ir": 14459001454.54,
-        "ir_ratio_vs_c": 1.6575
+        "ir_ratio_vs_c": 1.6575,
+        "ir_ratio_vs_c_o3": 1.6367
+      }
+    },
+    "c-O3": {
+      "benchmarks": {
+        "fib": {
+          "binary_bytes": 16040,
+          "text_bytes": 343,
+          "text_instructions": 93,
+          "text_spills": 0,
+          "bench_instructions": 33,
+          "spill_count": 0,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main",
+            "fib"
+          ],
+          "callgrind_ir": 8772412522,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0,
+          "ir_ratio_vs_c_o3": 1.0,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "sieve": {
+          "binary_bytes": 16088,
+          "text_bytes": 571,
+          "text_instructions": 140,
+          "text_spills": 0,
+          "bench_instructions": 80,
+          "spill_count": 0,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main"
+          ],
+          "callgrind_ir": 7246480748,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0,
+          "ir_ratio_vs_c_o3": 1.0,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "matmul": {
+          "binary_bytes": 16088,
+          "text_bytes": 866,
+          "text_instructions": 188,
+          "text_spills": 0,
+          "bench_instructions": 128,
+          "spill_count": 0,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main"
+          ],
+          "callgrind_ir": 4855053236,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0,
+          "ir_ratio_vs_c_o3": 1.0,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "collatz": {
+          "binary_bytes": 16016,
+          "text_bytes": 373,
+          "text_instructions": 98,
+          "text_spills": 0,
+          "bench_instructions": 38,
+          "spill_count": 0,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main"
+          ],
+          "callgrind_ir": 8164086211,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0,
+          "ir_ratio_vs_c_o3": 1.0,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "nbody": {
+          "binary_bytes": 16008,
+          "text_bytes": 2896,
+          "text_instructions": 522,
+          "text_spills": 108,
+          "bench_instructions": 462,
+          "spill_count": 108,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main"
+          ],
+          "callgrind_ir": 12000189921,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0811,
+          "ir_ratio_vs_c_o3": 1.0,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "binarytrees": {
+          "binary_bytes": 16208,
+          "text_bytes": 680,
+          "text_instructions": 197,
+          "text_spills": 2,
+          "bench_instructions": 124,
+          "spill_count": 2,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main",
+            "make",
+            "check"
+          ],
+          "callgrind_ir": 15721622240,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 0.9978,
+          "ir_ratio_vs_c_o3": 1.0,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        }
+      },
+      "geomean": {
+        "binary_bytes": 16074.53,
+        "text_bytes": 706.71,
+        "spill_count": null,
+        "spill_total": 110,
+        "callgrind_ir": 8834301303.67,
+        "ir_ratio_vs_c": 1.0127,
+        "ir_ratio_vs_c_o3": 1.0
       }
     }
   },
@@ -860,8 +1039,8 @@
           "reason": null
         },
         "c-O2": {
-          "ir": null,
-          "reason": "valgrind timeout (300s)"
+          "ir": 227269923546,
+          "reason": null
         },
         "zig-debug": {
           "ir": 22718589526,
@@ -869,6 +1048,30 @@
         },
         "go-noopt": {
           "ir": 7230629179,
+          "reason": null
+        },
+        "kizu-direct-opt": {
+          "ir": 4705628091,
+          "reason": null
+        },
+        "kizu-llvm-opt": {
+          "ir": 14640716981,
+          "reason": null
+        },
+        "go": {
+          "ir": 8082051281,
+          "reason": null
+        },
+        "c-O3": {
+          "ir": 227265288080,
+          "reason": null
+        },
+        "rust-release": {
+          "ir": null,
+          "reason": "valgrind timeout (1500s)"
+        },
+        "zig-fast": {
+          "ir": 98222535611,
           "reason": null
         }
       },
@@ -890,8 +1093,8 @@
           "reason": null
         },
         "c-O2": {
-          "ir": null,
-          "reason": "valgrind timeout (300s)"
+          "ir": 5812095945,
+          "reason": null
         },
         "zig-debug": {
           "ir": 6629167633,
@@ -899,6 +1102,30 @@
         },
         "go-noopt": {
           "ir": 1517168995,
+          "reason": null
+        },
+        "kizu-direct-opt": {
+          "ir": 3528009739,
+          "reason": null
+        },
+        "kizu-llvm-opt": {
+          "ir": 14637392914,
+          "reason": null
+        },
+        "go": {
+          "ir": 1680541753,
+          "reason": null
+        },
+        "c-O3": {
+          "ir": 5813276109,
+          "reason": null
+        },
+        "rust-release": {
+          "ir": null,
+          "reason": "valgrind timeout (1500s)"
+        },
+        "zig-fast": {
+          "ir": 82146464415,
           "reason": null
         }
       },
@@ -920,8 +1147,8 @@
           "reason": null
         },
         "c-O2": {
-          "ir": null,
-          "reason": "valgrind timeout (300s)"
+          "ir": 8660435,
+          "reason": null
         },
         "zig-debug": {
           "ir": 6623742902,
@@ -929,6 +1156,30 @@
         },
         "go-noopt": {
           "ir": 415731927,
+          "reason": null
+        },
+        "kizu-direct-opt": {
+          "ir": 987821712,
+          "reason": null
+        },
+        "kizu-llvm-opt": {
+          "ir": 987707052,
+          "reason": null
+        },
+        "go": {
+          "ir": 397197934,
+          "reason": null
+        },
+        "c-O3": {
+          "ir": 8660435,
+          "reason": null
+        },
+        "rust-release": {
+          "ir": null,
+          "reason": "valgrind timeout (1500s)"
+        },
+        "zig-fast": {
+          "ir": 82121276520,
           "reason": null
         }
       },
@@ -997,6 +1248,42 @@
         "seed_bytes": 25962466,
         "project_bytes": 3244682,
         "files": 747
+      },
+      "kizu-direct-opt": {
+        "total_bytes": 2177909,
+        "seed_bytes": 212113,
+        "project_bytes": 1965796,
+        "files": 8
+      },
+      "kizu-llvm-opt": {
+        "total_bytes": 322310,
+        "seed_bytes": 209760,
+        "project_bytes": 112550,
+        "files": 6
+      },
+      "go": {
+        "total_bytes": 35565715,
+        "seed_bytes": 31559592,
+        "project_bytes": 4006123,
+        "files": 747
+      },
+      "c-O3": {
+        "total_bytes": 407280,
+        "seed_bytes": 0,
+        "project_bytes": 407280,
+        "files": 41
+      },
+      "rust-release": {
+        "total_bytes": 13397522,
+        "seed_bytes": 0,
+        "project_bytes": 13397522,
+        "files": 10
+      },
+      "zig-fast": {
+        "total_bytes": 54474243,
+        "seed_bytes": 47015228,
+        "project_bytes": 7459015,
+        "files": 751
       }
     }
   }

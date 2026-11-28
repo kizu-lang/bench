@@ -1,5 +1,5 @@
 PROGRAMS="fib sieve matmul collatz nbody binarytrees"
-VARIANTS="kizu-direct kizu-llvm rust rust-native go go-nobounds zig-safe zig-fast c-O2 c-O3native"
+VARIANTS="kizu-direct kizu-llvm rust rust-native go go-nobounds zig-safe zig-fast c-O2 c-O3 c-O3native"
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 if [ -n "${KIZU_OVERRIDE_BIN:-}" ]; then
   if [ ! -x "$KIZU_OVERRIDE_BIN" ]; then
