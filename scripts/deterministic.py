@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import concurrent.futures
 import datetime
 import glob
 import json
@@ -38,7 +39,28 @@ RUNTIME_SYMBOL_PREFIXES = (
     "register_tm",
     "deregister_tm",
     "start",
+    "runtime.",
+    "internal/",
+    "syscall.",
+    "fmt.",
+    "os.",
+    "strconv.",
+    "sync.",
+    "reflect.",
 )
+PATH_LEAK_RE = re.compile(r"(?:/home/|/Users/|/Volumes/|/content/|/tmp/|/var/folders/)[^\s'\"]*")
+
+
+def log_progress(msg):
+    sys.stderr.write(f"[det] {msg}\n")
+    sys.stderr.flush()
+
+
+def sanitize_text(val):
+    if val is None:
+        return None
+    s = PATH_LEAK_RE.sub("<path>", str(val))
+    return s.strip()
 
 
 def norm_arch():
@@ -61,6 +83,11 @@ def parse_kizu_label(version_str):
     return version_str.strip() or "unknown"
 
 
+def parse_kizu_commit(version_str):
+    m = re.search(r"\(([0-9a-f]{7,40})", version_str)
+    return m.group(1)[:12] if m else ""
+
+
 def clamp_nofile():
     try:
         soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
@@ -72,7 +99,7 @@ def clamp_nofile():
         pass
 
 
-def run_cmd(cmd, cwd=None, env=None, input_text=None, clamp_fd=False):
+def run_cmd(cmd, cwd=None, env=None, input_text=None, clamp_fd=False, timeout=None):
     preexec = clamp_nofile if clamp_fd else None
     return subprocess.run(
         cmd,
@@ -83,7 +110,21 @@ def run_cmd(cmd, cwd=None, env=None, input_text=None, clamp_fd=False):
         stderr=subprocess.PIPE,
         text=True,
         preexec_fn=preexec,
+        timeout=timeout,
     )
+
+
+def first_line_version(cmd, env=None):
+    if not shutil.which(cmd[0], path=(env or os.environ).get("PATH")):
+        return None
+    try:
+        res = run_cmd(cmd, env=env, timeout=15)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    out = (res.stdout or res.stderr or "").strip()
+    if not out:
+        return None
+    return sanitize_text(out.splitlines()[0])
 
 
 def measure_paths(patterns):
@@ -183,6 +224,8 @@ def is_bench_symbol(raw_sym, bench):
         return True
     for n in names:
         if sym == f"kz_{n}":
+            return True
+        if sym == f"main.{n}" or sym == f"{bench}.{n}":
             return True
         if sym.startswith("kz_") and (sym.endswith(f"_{n}") or sym.endswith(f"${n}") or sym.endswith(f"::{n}")):
             return True
@@ -319,21 +362,91 @@ def analyze_disassembly(bin_path, bench, arch, objdump_path):
     }
 
 
-def run_callgrind(cmd, cwd=None, env=None):
+def parse_callgrind_summary(path):
+    if not os.path.exists(path):
+        return None
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            if line.startswith("summary:"):
+                parts = line.split()
+                if len(parts) >= 2:
+                    return int(parts[1])
+    return None
+
+
+def detect_valgrind_mode(env=None):
+    if not shutil.which("valgrind", path=(env or os.environ).get("PATH")):
+        return None
+    try:
+        res = run_cmd(
+            ["valgrind", "--tool=cachegrind", "--cache-sim=no", "--cachegrind-out-file=/dev/null", "/bin/true"],
+            env=env,
+            clamp_fd=True,
+            timeout=30,
+        )
+        if res.returncode == 0:
+            return "cachegrind-nosim"
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return "callgrind"
+
+
+def run_callgrind(cmd, cwd=None, env=None, trace_children=False, timeout=600, vg_mode="callgrind"):
+    if vg_mode == "cachegrind-nosim":
+        tool_args = ["--tool=cachegrind", "--cache-sim=no"]
+        out_flag = "--cachegrind-out-file"
+    else:
+        tool_args = ["--tool=callgrind", "--cache-sim=no"]
+        out_flag = "--callgrind-out-file"
+    if trace_children:
+        cg_dir = tempfile.mkdtemp(prefix="cg-tree-")
+        try:
+            out_pat = os.path.join(cg_dir, "cg.%p.out")
+            full_cmd = [
+                "valgrind",
+                *tool_args,
+                "--trace-children=yes",
+                f"{out_flag}={out_pat}",
+                *cmd,
+            ]
+            try:
+                res = run_cmd(full_cmd, cwd=cwd, env=env, clamp_fd=True, timeout=timeout)
+            except subprocess.TimeoutExpired:
+                return None, f"valgrind timeout ({timeout}s)"
+            except OSError as exc:
+                return None, sanitize_text(f"valgrind os error: {exc}")
+            if res.returncode != 0:
+                return None, f"valgrind exit {res.returncode}"
+            total = 0
+            found = 0
+            for path in sorted(glob.glob(os.path.join(cg_dir, "cg.*.out"))):
+                val = parse_callgrind_summary(path)
+                if val is not None:
+                    total += val
+                    found += 1
+            if found > 0:
+                return total, None
+            matches = re.findall(r"I\s+refs:\s+([\d,]+)", res.stderr)
+            if matches:
+                return sum(int(m.replace(",", "")) for m in matches), None
+            return None, "callgrind summary missing"
+        finally:
+            shutil.rmtree(cg_dir, ignore_errors=True)
     with tempfile.NamedTemporaryFile(prefix="cg-", suffix=".out", delete=False) as tf:
         cg_path = tf.name
     try:
-        full_cmd = ["valgrind", "--tool=callgrind", f"--callgrind-out-file={cg_path}", *cmd]
-        res = run_cmd(full_cmd, cwd=cwd, env=env, clamp_fd=True)
+        full_cmd = ["valgrind", *tool_args, f"{out_flag}={cg_path}", *cmd]
+        try:
+            res = run_cmd(full_cmd, cwd=cwd, env=env, clamp_fd=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return None, f"valgrind timeout ({timeout}s)"
+        except OSError as exc:
+            return None, sanitize_text(f"valgrind os error: {exc}")
         if res.returncode != 0:
             return None, f"valgrind exit {res.returncode}"
-        if os.path.exists(cg_path):
-            with open(cg_path, encoding="utf-8", errors="replace") as f:
-                for line in f:
-                    if line.startswith("summary:"):
-                        parts = line.split()
-                        if len(parts) >= 2:
-                            return int(parts[1]), None
+        val = parse_callgrind_summary(cg_path)
+        if val is not None:
+            return val, None
         m = re.search(r"I\s+refs:\s+([\d,]+)", res.stderr)
         if m:
             return int(m.group(1).replace(",", "")), None
@@ -388,15 +501,16 @@ def run_llvm_mca(asm_lines, arch, mca_cpu):
     return {"total_cycles": None, "reason": "llvm-mca execution failed"}
 
 
-def safe_geomean(values):
+def safe_geomean(values, digits=2):
     nums = [v for v in values if v is not None and v > 0]
     if not nums or len(nums) != len(values):
         return None
-    return round(statistics.geometric_mean(nums), 2)
+    return round(statistics.geometric_mean(nums), digits)
 
 
 def build_runtime_variant(variant, bench, out_bin, kizu_bin, kizu_direct, env):
     src_dir = ROOT / "runtime"
+    build_env = dict(env)
     if variant == "kizu-direct":
         cmd = [kizu_bin, "build", "--target", "native", "--opt", "--backend", "direct", "-o", out_bin, str(src_dir / "kizu" / f"{bench}.kizu")]
     elif variant == "kizu-llvm":
@@ -408,14 +522,108 @@ def build_runtime_variant(variant, bench, out_bin, kizu_bin, kizu_direct, env):
         cmd = ["rustc", "--edition", "2021", "-C", "opt-level=3", "-o", out_bin, str(src_dir / "rust" / f"{bench}.rs")]
     elif variant == "c-O2":
         cmd = ["clang", "-O2", "-o", out_bin, str(src_dir / "c" / f"{bench}.c"), "-lm"]
+    elif variant == "zig-fast":
+        cmd = ["zig", "build-exe", "-O", "ReleaseFast", "-mcpu=baseline", "-lc", str(src_dir / "zig" / f"{bench}.zig"), f"-femit-bin={out_bin}"]
+    elif variant == "go":
+        build_env["GOFLAGS"] = "-buildvcs=false"
+        cmd = ["go", "build", "-o", out_bin, str(src_dir / "go" / f"{bench}.go")]
     else:
         raise ValueError(f"unknown variant: {variant}")
-    res = run_cmd(cmd, env=env)
+    res = run_cmd(cmd, env=build_env)
     if res.returncode != 0:
-        raise RuntimeError(f"build failed for {bench} ({variant}): {res.stderr.strip() or res.stdout.strip()}")
+        raise RuntimeError(f"build failed for {bench} ({variant}): {sanitize_text(res.stderr or res.stdout)}")
 
 
-def collect_compiler_metrics(work_dir, scale, kizu_bin, kizu_direct, env, with_rust, use_valgrind, valgrind_reason):
+def bump_source_file(path):
+    res = run_cmd([sys.executable, str(ROOT / "compile" / "bump.py"), path])
+    if res.returncode != 0:
+        raise RuntimeError(f"bump.py failed on {path}: {sanitize_text(res.stderr)}")
+    st = os.stat(path)
+    new_mtime = max(st.st_mtime, datetime.datetime.now(datetime.timezone.utc).timestamp()) + 2.0
+    os.utime(path, (new_mtime, new_mtime))
+
+
+def measure_build_variant(
+    name,
+    cwd,
+    cmd,
+    prep_fn,
+    cache_paths,
+    seed_bytes,
+    bump_path,
+    env,
+    use_valgrind,
+    valgrind_reason,
+    full_phases,
+    timeout=300,
+    vg_mode="callgrind",
+):
+    prep_fn()
+    cold_entry = {"ir": None, "reason": valgrind_reason}
+    noop_entry = {"ir": None, "reason": valgrind_reason}
+    edit_entry = {"ir": None, "reason": valgrind_reason}
+    cold_vg_ok = False
+    if use_valgrind:
+        log_progress(f"compile {name} cold ({vg_mode})")
+        ir, err = run_callgrind(cmd, cwd=cwd, env=env, trace_children=True, timeout=timeout, vg_mode=vg_mode)
+        log_progress(f"compile {name} cold ir={ir} err={err}")
+        cold_entry = {"ir": ir, "reason": err}
+        if err is None:
+            cold_vg_ok = True
+        else:
+            log_progress(f"compile {name} cold valgrind failed ({err}); retrying native for cache")
+            prep_fn()
+            res = run_cmd(cmd, cwd=cwd, env=env, timeout=timeout)
+            if res.returncode != 0:
+                raise RuntimeError(f"{name} cold build failed: {sanitize_text(res.stderr or res.stdout)}")
+    else:
+        res = run_cmd(cmd, cwd=cwd, env=env, timeout=timeout)
+        if res.returncode != 0:
+            raise RuntimeError(f"{name} cold build failed: {sanitize_text(res.stderr or res.stdout)}")
+    tot, files = measure_paths(cache_paths)
+    cache_entry = {
+        "total_bytes": tot,
+        "seed_bytes": seed_bytes,
+        "project_bytes": max(0, tot - seed_bytes),
+        "files": files,
+    }
+    if full_phases and use_valgrind:
+        if cold_vg_ok:
+            log_progress(f"compile {name} noop ({vg_mode})")
+            ir, err = run_callgrind(cmd, cwd=cwd, env=env, trace_children=True, timeout=timeout, vg_mode=vg_mode)
+            log_progress(f"compile {name} noop ir={ir} err={err}")
+            noop_entry = {"ir": ir, "reason": err}
+            orig_bytes = pathlib.Path(bump_path).read_bytes()
+            try:
+                bump_source_file(bump_path)
+                log_progress(f"compile {name} edit ({vg_mode})")
+                ir, err = run_callgrind(cmd, cwd=cwd, env=env, trace_children=True, timeout=timeout, vg_mode=vg_mode)
+                log_progress(f"compile {name} edit ir={ir} err={err}")
+                edit_entry = {"ir": ir, "reason": err}
+            finally:
+                pathlib.Path(bump_path).write_bytes(orig_bytes)
+        else:
+            noop_entry = {"ir": None, "reason": cold_entry["reason"]}
+            edit_entry = {"ir": None, "reason": cold_entry["reason"]}
+    return cold_entry, noop_entry, edit_entry, cache_entry
+
+
+def collect_compiler_metrics(
+    work_dir,
+    scale,
+    kizu_bin,
+    kizu_direct,
+    env,
+    with_rust,
+    with_c,
+    with_zig,
+    with_go,
+    full_compile,
+    use_valgrind,
+    valgrind_reason,
+    reuse_compiler=None,
+    vg_mode="callgrind",
+):
     m_match = re.fullmatch(r"m(\d+)", scale)
     if not m_match:
         raise ValueError(f"invalid scale '{scale}': expected e.g. m10 or m40")
@@ -423,7 +631,7 @@ def collect_compiler_metrics(work_dir, scale, kizu_bin, kizu_direct, env, with_r
     proj_dir = os.path.join(work_dir, f"proj-{scale}")
     gen_res = run_cmd([sys.executable, str(ROOT / "compile" / "gen.py"), proj_dir, str(m_count), "50"], env=env)
     if gen_res.returncode != 0:
-        raise RuntimeError(f"gen.py failed: {gen_res.stderr.strip()}")
+        raise RuntimeError(f"gen.py failed: {sanitize_text(gen_res.stderr)}")
     seeds_dir = os.path.join(work_dir, "seeds")
     hello_dir = os.path.join(seeds_dir, "h")
     os.makedirs(hello_dir, exist_ok=True)
@@ -431,44 +639,55 @@ def collect_compiler_metrics(work_dir, scale, kizu_bin, kizu_direct, env, with_r
     with open(hello_src, "w", encoding="utf-8") as f:
         f.write("fn main() -> void {\n    print(1);\n    return;\n}\n")
     kizu_proj = os.path.join(proj_dir, "kizu")
+    local_cache = os.path.join(kizu_proj, ".kizu-cache")
+    kizu_m0 = os.path.join(kizu_proj, "src", "m0", "m0.kizu")
     cache_out = {}
+    phases = {"cold": {}, "edit": {}, "noop": {}, "check": {}}
     callgrind_out = {
         "direct_cold": {"ir": None, "reason": valgrind_reason},
         "check": {"ir": None, "reason": valgrind_reason},
     }
+
     if kizu_direct:
         seed_direct = os.path.join(seeds_dir, "kc-direct")
         s_env = dict(env, KIZU_CACHE_DIR=seed_direct)
         res = run_cmd([kizu_bin, "build", "--target", "native", "--backend", "direct", "-o", os.path.join(hello_dir, "hk-d"), hello_src], env=s_env)
         if res.returncode != 0:
-            raise RuntimeError(f"kizu-direct seed failed: {res.stderr.strip()}")
+            raise RuntimeError(f"kizu-direct seed failed: {sanitize_text(res.stderr)}")
         seed_d_bytes, _ = measure_paths([seed_direct])
         kc_direct = os.path.join(work_dir, "kc-direct")
-        shutil.copytree(seed_direct, kc_direct)
-        local_cache = os.path.join(kizu_proj, ".kizu-cache")
-        shutil.rmtree(local_cache, ignore_errors=True)
         b_env = dict(env, KIZU_CACHE_DIR=kc_direct)
         build_cmd = [kizu_bin, "build", "--target", "native", "--backend", "direct", "-o", "app-direct", "."]
-        if use_valgrind:
-            ir, err = run_callgrind(build_cmd, cwd=kizu_proj, env=b_env)
-            callgrind_out["direct_cold"] = {"ir": ir, "reason": err}
-            if err is not None:
-                res = run_cmd(build_cmd, cwd=kizu_proj, env=b_env)
-                if res.returncode != 0:
-                    raise RuntimeError(f"kizu-direct cold build failed: {res.stderr.strip()}")
-        else:
-            res = run_cmd(build_cmd, cwd=kizu_proj, env=b_env)
-            if res.returncode != 0:
-                raise RuntimeError(f"kizu-direct cold build failed: {res.stderr.strip()}")
-        tot, files = measure_paths([kc_direct, local_cache])
-        cache_out["kizu-direct"] = {
-            "total_bytes": tot,
-            "seed_bytes": seed_d_bytes,
-            "project_bytes": max(0, tot - seed_d_bytes),
-            "files": files,
-        }
+
+        def prep_kd():
+            shutil.rmtree(kc_direct, ignore_errors=True)
+            shutil.rmtree(local_cache, ignore_errors=True)
+            shutil.copytree(seed_direct, kc_direct)
+
+        cold_e, noop_e, edit_e, cache_e = measure_build_variant(
+            "kizu-direct",
+            kizu_proj,
+            build_cmd,
+            prep_kd,
+            [kc_direct, local_cache],
+            seed_d_bytes,
+            kizu_m0,
+            b_env,
+            use_valgrind,
+            valgrind_reason,
+            full_compile,
+            timeout=300,
+            vg_mode=vg_mode,
+        )
+        callgrind_out["direct_cold"] = cold_e
+        phases["cold"]["kizu-direct"] = cold_e
+        if full_compile:
+            phases["noop"]["kizu-direct"] = noop_e
+            phases["edit"]["kizu-direct"] = edit_e
+        cache_out["kizu-direct"] = cache_e
     else:
         callgrind_out["direct_cold"] = {"ir": None, "reason": "direct backend unsupported"}
+
     seed_llvm = os.path.join(seeds_dir, "kc-llvm")
     s_env = dict(env, KIZU_CACHE_DIR=seed_llvm)
     seed_llvm_cmd = [kizu_bin, "build", "--target", "native"]
@@ -477,80 +696,289 @@ def collect_compiler_metrics(work_dir, scale, kizu_bin, kizu_direct, env, with_r
     seed_llvm_cmd.extend(["-o", os.path.join(hello_dir, "hk-l"), hello_src])
     res = run_cmd(seed_llvm_cmd, env=s_env)
     if res.returncode != 0:
-        raise RuntimeError(f"kizu-llvm seed failed: {res.stderr.strip()}")
+        raise RuntimeError(f"kizu-llvm seed failed: {sanitize_text(res.stderr)}")
     seed_l_bytes, _ = measure_paths([seed_llvm])
     kc_llvm = os.path.join(work_dir, "kc-llvm")
-    shutil.copytree(seed_llvm, kc_llvm)
-    local_cache = os.path.join(kizu_proj, ".kizu-cache")
-    shutil.rmtree(local_cache, ignore_errors=True)
     b_env = dict(env, KIZU_CACHE_DIR=kc_llvm)
     llvm_cmd = [kizu_bin, "build", "--target", "native"]
     if kizu_direct:
         llvm_cmd.extend(["--backend", "llvm"])
     llvm_cmd.extend(["-o", "app-llvm", "."])
-    res = run_cmd(llvm_cmd, cwd=kizu_proj, env=b_env)
-    if res.returncode != 0:
-        raise RuntimeError(f"kizu-llvm cold build failed: {res.stderr.strip()}")
-    tot, files = measure_paths([kc_llvm, local_cache])
-    cache_out["kizu-llvm"] = {
-        "total_bytes": tot,
-        "seed_bytes": seed_l_bytes,
-        "project_bytes": max(0, tot - seed_l_bytes),
-        "files": files,
-    }
+
+    def prep_kl():
+        shutil.rmtree(kc_llvm, ignore_errors=True)
+        shutil.rmtree(local_cache, ignore_errors=True)
+        shutil.copytree(seed_llvm, kc_llvm)
+
+    cold_e, noop_e, edit_e, cache_e = measure_build_variant(
+        "kizu-llvm",
+        kizu_proj,
+        llvm_cmd,
+        prep_kl,
+        [kc_llvm, local_cache],
+        seed_l_bytes,
+        kizu_m0,
+        b_env,
+        use_valgrind and full_compile,
+        valgrind_reason if full_compile else "skipped (non-full compile)",
+        full_compile,
+        timeout=300,
+        vg_mode=vg_mode,
+    )
+    if full_compile:
+        phases["cold"]["kizu-llvm"] = cold_e
+        phases["noop"]["kizu-llvm"] = noop_e
+        phases["edit"]["kizu-llvm"] = edit_e
+    cache_out["kizu-llvm"] = cache_e
+
     if use_valgrind:
         kc_chk = os.path.join(work_dir, "kc-check")
+        shutil.rmtree(kc_chk, ignore_errors=True)
         os.makedirs(kc_chk, exist_ok=True)
         shutil.rmtree(local_cache, ignore_errors=True)
         c_env = dict(env, KIZU_CACHE_DIR=kc_chk)
-        ir, err = run_callgrind([kizu_bin, "check", "."], cwd=kizu_proj, env=c_env)
+        log_progress(f"compile kizu-check ({vg_mode})")
+        ir, err = run_callgrind([kizu_bin, "check", "."], cwd=kizu_proj, env=c_env, trace_children=True, timeout=300, vg_mode=vg_mode)
+        log_progress(f"compile kizu-check ir={ir} err={err}")
         callgrind_out["check"] = {"ir": ir, "reason": err}
+        phases["check"]["kizu-check"] = {"ir": ir, "reason": err}
+    else:
+        phases["check"]["kizu-check"] = {"ir": None, "reason": valgrind_reason}
+
+    if reuse_compiler and reuse_compiler.get("scale") == scale:
+        r_phases = reuse_compiler.get("phases") or {}
+        r_cache = reuse_compiler.get("cache") or {}
+        for ph in ("cold", "edit", "noop", "check"):
+            for k, v in (r_phases.get(ph) or {}).items():
+                if not k.startswith("kizu"):
+                    phases[ph][k] = v
+        for k, v in r_cache.items():
+            if not k.startswith("kizu"):
+                cache_out[k] = v
+        return {
+            "scale": scale,
+            "callgrind": callgrind_out,
+            "phases": phases,
+            "cache": cache_out,
+        }
+
     if with_rust:
         rust_proj = os.path.join(proj_dir, "rust")
         rust_target = os.path.join(rust_proj, "target")
-        shutil.rmtree(rust_target, ignore_errors=True)
-        res = run_cmd(["cargo", "build", "--offline"], cwd=rust_proj, env=env)
+        rust_m0 = os.path.join(rust_proj, "src", "m0.rs")
+
+        def prep_rust():
+            shutil.rmtree(rust_target, ignore_errors=True)
+
+        cold_e, noop_e, edit_e, cache_e = measure_build_variant(
+            "rust-debug",
+            rust_proj,
+            ["cargo", "build", "--offline", "-j", "1"],
+            prep_rust,
+            [rust_target],
+            0,
+            rust_m0,
+            env,
+            use_valgrind and full_compile,
+            valgrind_reason if full_compile else "skipped (non-full compile)",
+            full_compile,
+            timeout=300,
+            vg_mode=vg_mode,
+        )
+        if full_compile:
+            phases["cold"]["rust-debug"] = cold_e
+            phases["noop"]["rust-debug"] = noop_e
+            phases["edit"]["rust-debug"] = edit_e
+            if use_valgrind:
+                prep_rust()
+                log_progress(f"compile rust-check ({vg_mode})")
+                ir, err = run_callgrind(["cargo", "check", "--offline", "-j", "1"], cwd=rust_proj, env=env, trace_children=True, timeout=300, vg_mode=vg_mode)
+                log_progress(f"compile rust-check ir={ir} err={err}")
+                phases["check"]["rust-check"] = {"ir": ir, "reason": err}
+            else:
+                phases["check"]["rust-check"] = {"ir": None, "reason": valgrind_reason}
+        cache_out["rust-debug"] = cache_e
+
+    if with_c and full_compile:
+        c_proj = os.path.join(proj_dir, "c")
+        c_m0 = os.path.join(c_proj, "m0.c")
+
+        def prep_c():
+            for fp in glob.glob(os.path.join(c_proj, "*.o")):
+                os.remove(fp)
+            app_p = os.path.join(c_proj, "app")
+            if os.path.exists(app_p):
+                os.remove(app_p)
+
+        for cname, cflag in (("c-O0", "CFLAGS=-O0"), ("c-O2", "CFLAGS=-O2")):
+            cold_e, noop_e, edit_e, cache_e = measure_build_variant(
+                cname,
+                c_proj,
+                ["make", "-s", "-j1", "CC=clang", cflag],
+                prep_c,
+                [os.path.join(c_proj, "*.o")],
+                0,
+                c_m0,
+                env,
+                use_valgrind,
+                valgrind_reason,
+                True,
+                timeout=300,
+                vg_mode=vg_mode,
+            )
+            phases["cold"][cname] = cold_e
+            phases["noop"][cname] = noop_e
+            phases["edit"][cname] = edit_e
+            cache_out[cname] = cache_e
+
+        if use_valgrind:
+            c_files = sorted(os.path.basename(p) for p in glob.glob(os.path.join(c_proj, "*.c")))
+            log_progress(f"compile c-check ({vg_mode})")
+            ir, err = run_callgrind(["clang", "-fsyntax-only", *c_files], cwd=c_proj, env=env, trace_children=True, timeout=300, vg_mode=vg_mode)
+            log_progress(f"compile c-check ir={ir} err={err}")
+            phases["check"]["c-check"] = {"ir": ir, "reason": err}
+        else:
+            phases["check"]["c-check"] = {"ir": None, "reason": valgrind_reason}
+
+    if with_zig and full_compile:
+        zig_proj = os.path.join(proj_dir, "zig")
+        zig_m0 = os.path.join(zig_proj, "m0.zig")
+        hello_zig = os.path.join(hello_dir, "h.zig")
+        with open(hello_zig, "w", encoding="utf-8") as f:
+            f.write('const std = @import("std");\npub fn main() void { std.debug.print("1\\n", .{}); }\n')
+        seed_zg = os.path.join(seeds_dir, "zg-debug")
+        seed_zl = os.path.join(hello_dir, "zl-debug")
+        s_env = dict(env, ZIG_GLOBAL_CACHE_DIR=seed_zg, ZIG_LOCAL_CACHE_DIR=seed_zl)
+        res = run_cmd(["zig", "build-exe", "-O", "Debug", hello_zig, "-femit-bin=hz"], cwd=hello_dir, env=s_env)
         if res.returncode != 0:
-            raise RuntimeError(f"cargo build failed: {res.stderr.strip()}")
-        tot, files = measure_paths([rust_target])
-        cache_out["rust-debug"] = {
-            "total_bytes": tot,
-            "seed_bytes": 0,
-            "project_bytes": tot,
-            "files": files,
-        }
+            raise RuntimeError(f"zig-debug seed failed: {sanitize_text(res.stderr)}")
+        seed_z_bytes, _ = measure_paths([seed_zg])
+        work_zg = os.path.join(work_dir, "zg-debug")
+        work_zl = os.path.join(work_dir, "zl-debug")
+        z_env = dict(env, ZIG_GLOBAL_CACHE_DIR=work_zg, ZIG_LOCAL_CACHE_DIR=work_zl)
+
+        def prep_zig():
+            shutil.rmtree(work_zg, ignore_errors=True)
+            shutil.rmtree(work_zl, ignore_errors=True)
+            shutil.copytree(seed_zg, work_zg)
+
+        cold_e, noop_e, edit_e, cache_e = measure_build_variant(
+            "zig-debug",
+            zig_proj,
+            ["zig", "build-exe", "main.zig", "-femit-bin=app"],
+            prep_zig,
+            [work_zl, work_zg],
+            seed_z_bytes,
+            zig_m0,
+            z_env,
+            use_valgrind,
+            valgrind_reason,
+            True,
+            timeout=180,
+            vg_mode=vg_mode,
+        )
+        phases["cold"]["zig-debug"] = cold_e
+        phases["noop"]["zig-debug"] = noop_e
+        phases["edit"]["zig-debug"] = edit_e
+        cache_out["zig-debug"] = cache_e
+
+        if use_valgrind:
+            chk_zg = os.path.join(work_dir, "zg-check")
+            chk_zl = os.path.join(work_dir, "zl-check")
+            shutil.rmtree(chk_zg, ignore_errors=True)
+            shutil.rmtree(chk_zl, ignore_errors=True)
+            shutil.copytree(seed_zg, chk_zg)
+            zc_env = dict(env, ZIG_GLOBAL_CACHE_DIR=chk_zg, ZIG_LOCAL_CACHE_DIR=chk_zl)
+            log_progress(f"compile zig-check ({vg_mode})")
+            ir, err = run_callgrind(["zig", "build-exe", "main.zig", "-fno-emit-bin"], cwd=zig_proj, env=zc_env, trace_children=True, timeout=180, vg_mode=vg_mode)
+            log_progress(f"compile zig-check ir={ir} err={err}")
+            phases["check"]["zig-check"] = {"ir": ir, "reason": err}
+        else:
+            phases["check"]["zig-check"] = {"ir": None, "reason": valgrind_reason}
+
+    if with_go and full_compile:
+        go_proj = os.path.join(proj_dir, "go")
+        go_m0 = os.path.join(go_proj, "m0", "m0.go")
+        hello_go = os.path.join(hello_dir, "h.go")
+        with open(hello_go, "w", encoding="utf-8") as f:
+            f.write('package main\nimport "fmt"\nfunc main() { fmt.Println(1) }\n')
+        seed_gc = os.path.join(seeds_dir, "gc-noopt")
+        s_env = dict(env, GOCACHE=seed_gc, GOFLAGS="-buildvcs=false")
+        res = run_cmd(["go", "build", "-gcflags=all=-N -l", "-o", "hg", "h.go"], cwd=hello_dir, env=s_env)
+        if res.returncode != 0:
+            raise RuntimeError(f"go-noopt seed failed: {sanitize_text(res.stderr)}")
+        seed_g_bytes, _ = measure_paths([seed_gc])
+        work_gc = os.path.join(work_dir, "gc-noopt")
+        g_env = dict(env, GOCACHE=work_gc, GOFLAGS="-buildvcs=false")
+
+        def prep_go():
+            shutil.rmtree(work_gc, ignore_errors=True)
+            shutil.copytree(seed_gc, work_gc)
+
+        cold_e, noop_e, edit_e, cache_e = measure_build_variant(
+            "go-noopt",
+            go_proj,
+            ["go", "build", "-gcflags=all=-N -l", "-o", "app", "."],
+            prep_go,
+            [work_gc],
+            seed_g_bytes,
+            go_m0,
+            g_env,
+            use_valgrind,
+            valgrind_reason,
+            True,
+            timeout=120,
+            vg_mode=vg_mode,
+        )
+        phases["cold"]["go-noopt"] = cold_e
+        phases["noop"]["go-noopt"] = noop_e
+        phases["edit"]["go-noopt"] = edit_e
+        cache_out["go-noopt"] = cache_e
+
+        if use_valgrind:
+            vet_gc = os.path.join(work_dir, "gc-vet")
+            shutil.rmtree(vet_gc, ignore_errors=True)
+            shutil.copytree(seed_gc, vet_gc)
+            gv_env = dict(env, GOCACHE=vet_gc, GOFLAGS="-buildvcs=false")
+            log_progress(f"compile go-vet ({vg_mode})")
+            ir, err = run_callgrind(["go", "vet", "./..."], cwd=go_proj, env=gv_env, trace_children=True, timeout=120, vg_mode=vg_mode)
+            log_progress(f"compile go-vet ir={ir} err={err}")
+            phases["check"]["go-vet"] = {"ir": ir, "reason": err}
+        else:
+            phases["check"]["go-vet"] = {"ir": None, "reason": valgrind_reason}
+
     return {
         "scale": scale,
         "callgrind": callgrind_out,
+        "phases": phases,
         "cache": cache_out,
     }
 
 
 def render_collect_summary(data):
     meta = data["meta"]
+    vg_status = meta["tools"].get("valgrind") or "unavailable/skipped"
     lines = [
         "# Deterministic Metrics Summary",
         "",
         f"- Kizu: `{meta['kizu_version']}` (`{meta['kizu_label']}`)",
-        f"- Target: `{meta['os']} {meta['arch']}`",
+        f"- Platform: `{meta.get('platform', meta['os'] + ' ' + meta['arch'])}`",
         f"- Scale: `{meta['scale']}`",
-        f"- Valgrind: `{'enabled' if meta['tools']['valgrind'] else 'unavailable/skipped'}`",
-        f"- llvm-mca: `{'enabled' if meta['tools']['llvm_mca'] else 'unavailable/skipped'}`",
+        f"- Valgrind: `{vg_status}`",
         "",
         "## Runtime Static & Dynamic Metrics",
         "",
-        "| Variant | Benchmark | .text (B) | Total Insns | Spills | Scope | Callgrind Ir | MCA Cycles |",
+        "| Variant | Benchmark | Binary (B) | .text (B) | Spills | Scope | Callgrind Ir | vs C -O2 |",
         "|---|---|---:|---:|---:|---|---:|---:|",
     ]
     for variant, vdata in data["runtime"].items():
         for bench, m in vdata["benchmarks"].items():
+            bb = f"{m['binary_bytes']:,}" if m.get("binary_bytes") is not None else "—"
             tb = f"{m['text_bytes']:,}" if m["text_bytes"] is not None else "—"
-            ti = f"{m['text_instructions']:,}"
             sp = f"{m['spill_count']:,}"
             ir = f"{m['callgrind_ir']:,}" if m["callgrind_ir"] is not None else "—"
-            mca_c = m["mca"].get("total_cycles") if isinstance(m.get("mca"), dict) else None
-            mc = f"{mca_c:,}" if mca_c is not None else "—"
-            lines.append(f"| {variant} | {bench} | {tb} | {ti} | {sp} | {m['spill_scope']} | {ir} | {mc} |")
+            rt = f"{m['ir_ratio_vs_c']:.2f}x" if m.get("ir_ratio_vs_c") is not None else "—"
+            lines.append(f"| {variant} | {bench} | {bb} | {tb} | {sp} | {m['spill_scope']} | {ir} | {rt} |")
     lines.extend(
         [
             "",
@@ -564,20 +992,23 @@ def render_collect_summary(data):
         lines.append(
             f"| {variant} | {c['total_bytes']:,} | {c['project_bytes']:,} | {c['seed_bytes']:,} | {c['files']:,} |"
         )
-    cg = data["compiler"]["callgrind"]
-    if any(v["ir"] is not None for v in cg.values()):
+    phases = data["compiler"].get("phases") or {}
+    phase_rows = []
+    for ph in ("cold", "edit", "noop", "check"):
+        for tool, info in (phases.get(ph) or {}).items():
+            val = f"{info['ir']:,}" if info.get("ir") is not None else f"— ({info.get('reason')})"
+            phase_rows.append(f"| {ph} | {tool} | {val} |")
+    if phase_rows:
         lines.extend(
             [
                 "",
                 f"## Compiler Callgrind Ir (`{data['compiler']['scale']}`)",
                 "",
-                "| Phase | Ir |",
-                "|---|---:|",
+                "| Phase | Toolchain | Ir |",
+                "|---|---|---:|",
             ]
         )
-        for phase, info in cg.items():
-            val = f"{info['ir']:,}" if info["ir"] is not None else f"— ({info['reason']})"
-            lines.append(f"| {phase} | {val} |")
+        lines.extend(phase_rows)
     lines.append("")
     return "\n".join(lines)
 
@@ -590,9 +1021,9 @@ def cmd_collect(args):
         env["KIZU_LIB_DIR"] = kizu_lib_dir
     ver_res = run_cmd([kizu_bin, "version"], env=env)
     if ver_res.returncode != 0:
-        sys.stderr.write(f"error: failed to run kizu version: {ver_res.stderr.strip()}\n")
+        sys.stderr.write(f"error: failed to run kizu version: {sanitize_text(ver_res.stderr)}\n")
         return 1
-    kizu_version = ver_res.stdout.strip()
+    kizu_version = sanitize_text(ver_res.stdout)
     help_res = run_cmd([kizu_bin], env=env)
     kizu_direct = "--backend direct" in (help_res.stdout + help_res.stderr)
     if args.benchmarks:
@@ -603,27 +1034,45 @@ def cmd_collect(args):
                 return 2
     else:
         benchmarks = list(ALL_BENCHMARKS)
+    with_rust = args.with_rust or args.all_langs
+    with_c = args.with_c or args.all_langs
+    with_zig = args.with_zig or args.all_langs
+    with_go = args.with_go or args.all_langs
+    full_compile = args.all_langs or args.full_compile or args.with_zig or args.with_go
     variants = []
     if kizu_direct:
         variants.append("kizu-direct")
     variants.append("kizu-llvm")
-    if args.with_rust:
+    if with_rust:
         variants.append("rust")
-    if args.with_c:
+    if with_c:
         variants.append("c-O2")
+    if with_zig:
+        variants.append("zig-fast")
+    if with_go:
+        variants.append("go")
     arch = norm_arch()
     objdump_path, objdump_name = find_objdump()
-    has_valgrind = shutil.which("valgrind") is not None
+    valgrind_ver = first_line_version(["valgrind", "--version"], env=env)
+    has_valgrind = valgrind_ver is not None
     if args.no_valgrind:
         use_valgrind = False
         valgrind_reason = "skipped (--no-valgrind)"
+        vg_mode = None
     elif not has_valgrind:
         use_valgrind = False
         valgrind_reason = "valgrind unavailable"
+        vg_mode = None
     else:
         use_valgrind = True
         valgrind_reason = None
+        vg_mode = detect_valgrind_mode(env)
+        log_progress(f"valgrind mode: {vg_mode} ({valgrind_ver})")
     has_mca = shutil.which("llvm-mca") is not None
+    reuse_data = None
+    if args.reuse_non_kizu:
+        with open(args.reuse_non_kizu, encoding="utf-8") as f:
+            reuse_data = json.load(f)
     runtime_data = {}
     with tempfile.TemporaryDirectory(prefix="kizu-det-") as work_dir:
         bin_dir = os.path.join(work_dir, "bin")
@@ -631,80 +1080,162 @@ def cmd_collect(args):
         rt_cache = os.path.join(work_dir, "rt-cache")
         os.makedirs(rt_cache, exist_ok=True)
         rt_env = dict(env, KIZU_CACHE_DIR=rt_cache)
+        pending_jobs = []
+        built_bins = {}
         for variant in variants:
-            benches_out = {}
+            if reuse_data and not variant.startswith("kizu") and variant in (reuse_data.get("runtime") or {}):
+                log_progress(f"runtime {variant} reused")
+                runtime_data[variant] = json.loads(json.dumps(reuse_data["runtime"][variant]))
+                continue
+            built_bins[variant] = {}
             for bench in benchmarks:
                 out_bin = os.path.join(bin_dir, f"{bench}-{variant}")
+                log_progress(f"runtime {variant} {bench} build")
                 build_runtime_variant(variant, bench, out_bin, kizu_bin, kizu_direct, rt_env)
-                text_bytes = get_text_size(out_bin, objdump_path)
-                dis = analyze_disassembly(out_bin, bench, arch, objdump_path)
-                if use_valgrind:
-                    cg_ir, cg_err = run_callgrind([out_bin], env=env)
-                else:
-                    cg_ir, cg_err = None, valgrind_reason
-                mca_info = run_llvm_mca(dis["bench_asm_lines"], arch, args.mca_cpu)
-                benches_out[bench] = {
-                    "text_bytes": text_bytes,
-                    "text_instructions": dis["text_instructions"],
-                    "text_spills": dis["text_spills"],
-                    "bench_instructions": dis["bench_instructions"],
-                    "spill_count": dis["spill_count"],
-                    "spill_scope": dis["spill_scope"],
-                    "matched_symbols": dis["matched_symbols"],
-                    "callgrind_ir": cg_ir,
-                    "callgrind_reason": cg_err,
-                    "mca": mca_info,
-                }
+                built_bins[variant][bench] = out_bin
+                pending_jobs.append((variant, bench, out_bin))
+
+        def measure_one(job):
+            variant, bench, out_bin = job
+            binary_bytes = os.path.getsize(out_bin)
+            text_bytes = get_text_size(out_bin, objdump_path)
+            dis = analyze_disassembly(out_bin, bench, arch, objdump_path)
+            if use_valgrind:
+                log_progress(f"runtime {variant} {bench} {vg_mode}")
+                rt_timeout = 120 if variant == "go" else 600
+                cg_ir, cg_err = run_callgrind([out_bin], env=env, trace_children=False, timeout=rt_timeout, vg_mode=vg_mode)
+                log_progress(f"runtime {variant} {bench} ir={cg_ir} err={cg_err}")
+            else:
+                cg_ir, cg_err = None, valgrind_reason
+            mca_info = run_llvm_mca(dis["bench_asm_lines"], arch, args.mca_cpu)
+            return variant, bench, {
+                "binary_bytes": binary_bytes,
+                "text_bytes": text_bytes,
+                "text_instructions": dis["text_instructions"],
+                "text_spills": dis["text_spills"],
+                "bench_instructions": dis["bench_instructions"],
+                "spill_count": dis["spill_count"],
+                "spill_scope": dis["spill_scope"],
+                "matched_symbols": dis["matched_symbols"],
+                "callgrind_ir": cg_ir,
+                "callgrind_reason": cg_err,
+                "ir_ratio_vs_c": None,
+                "mca": mca_info,
+            }
+
+        measured = {v: {} for v in built_bins}
+        if pending_jobs:
+            workers = max(1, min(4, os.cpu_count() or 1)) if use_valgrind else 1
+            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as ex:
+                for variant, bench, entry in ex.map(measure_one, pending_jobs):
+                    measured[variant][bench] = entry
+
+        for variant in variants:
+            if variant in runtime_data:
+                continue
+            benches_out = {b: measured[variant][b] for b in benchmarks}
+            bin_vals = [benches_out[b]["binary_bytes"] for b in benchmarks]
             text_vals = [benches_out[b]["text_bytes"] for b in benchmarks]
             spill_vals = [benches_out[b]["spill_count"] for b in benchmarks]
             ir_vals = [benches_out[b]["callgrind_ir"] for b in benchmarks]
             runtime_data[variant] = {
                 "benchmarks": benches_out,
                 "geomean": {
+                    "binary_bytes": safe_geomean(bin_vals),
                     "text_bytes": safe_geomean(text_vals),
                     "spill_count": safe_geomean(spill_vals),
                     "spill_total": sum(spill_vals),
                     "callgrind_ir": safe_geomean(ir_vals),
+                    "ir_ratio_vs_c": None,
                 },
             }
+        if "c-O2" in runtime_data:
+            c_benches = runtime_data["c-O2"]["benchmarks"]
+            for variant, vdata in runtime_data.items():
+                ratios = []
+                for bench in benchmarks:
+                    v_ir = vdata["benchmarks"][bench]["callgrind_ir"]
+                    c_ir = c_benches[bench]["callgrind_ir"]
+                    if v_ir is not None and c_ir is not None and c_ir > 0:
+                        r = round(v_ir / c_ir, 4)
+                        vdata["benchmarks"][bench]["ir_ratio_vs_c"] = r
+                        ratios.append(v_ir / c_ir)
+                if len(ratios) == len(benchmarks):
+                    vdata["geomean"]["ir_ratio_vs_c"] = round(statistics.geometric_mean(ratios), 4)
         compiler_data = collect_compiler_metrics(
             work_dir,
             args.scale,
             kizu_bin,
             kizu_direct,
             env,
-            args.with_rust,
+            with_rust,
+            with_c,
+            with_zig,
+            with_go,
+            full_compile,
             use_valgrind,
             valgrind_reason,
+            reuse_compiler=reuse_data.get("compiler") if reuse_data else None,
+            vg_mode=vg_mode or "callgrind",
         )
+    now_iso = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    kizu_commit = args.kizu_commit or parse_kizu_commit(kizu_version)
+    kizu_label = args.kizu_label or parse_kizu_label(kizu_version)
+    kizu_source = args.kizu_source or ("main" if "devel" in kizu_version else "release")
+    snap_id = args.snapshot_id or f"{now_iso[:10]}-{re.sub(r'[^a-zA-Z0-9._-]+', '-', kizu_label).strip('-')}"
+    platform_str = args.platform or (
+        "Colab Linux x86_64 (Deterministic · Callgrind Ir)"
+        if platform.system() == "Linux" and arch == "x86_64"
+        else f"{platform.system()} {arch} (Deterministic)"
+    )
+    tools_info = {
+        "kizu": kizu_version,
+        "rust": first_line_version(["rustc", "--version"], env=env) if with_rust else None,
+        "cargo": first_line_version(["cargo", "--version"], env=env) if with_rust else None,
+        "clang": first_line_version(["clang", "--version"], env=env) if with_c else None,
+        "zig": first_line_version(["zig", "version"], env=env) if with_zig else None,
+        "go": first_line_version(["go", "version"], env=env) if with_go else None,
+        "valgrind": valgrind_ver if use_valgrind else None,
+        "valgrind_enabled": use_valgrind,
+        "objdump": objdump_name,
+        "llvm_mca": has_mca and (arch == "arm64" or bool(args.mca_cpu)),
+    }
     result = {
         "meta": {
-            "schema_version": 1,
-            "timestamp_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "schema_version": 2,
+            "id": snap_id,
+            "recorded_at": now_iso,
+            "timestamp_utc": now_iso,
             "os": platform.system(),
             "arch": arch,
+            "platform": platform_str,
             "kizu_version": kizu_version,
-            "kizu_label": parse_kizu_label(kizu_version),
+            "kizu_label": kizu_label,
+            "kizu_commit": kizu_commit,
+            "kizu_source": kizu_source,
             "kizu_direct_supported": kizu_direct,
             "scale": args.scale,
             "benchmarks": benchmarks,
             "variants": variants,
-            "tools": {
-                "objdump": objdump_name,
-                "valgrind": use_valgrind,
-                "llvm_mca": has_mca and (arch == "arm64" or bool(args.mca_cpu)),
-            },
+            "tools": tools_info,
         },
         "runtime": runtime_data,
         "compiler": compiler_data,
     }
-    out_dir = pathlib.Path(args.out)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    json_path = out_dir / "deterministic.json"
-    md_path = out_dir / "summary.md"
-    json_path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
-    md_path.write_text(render_collect_summary(result), encoding="utf-8")
-    print(f"wrote {json_path} and {md_path}")
+    encoded = json.dumps(result, indent=2, ensure_ascii=False) + "\n"
+    if args.snapshot_out:
+        sp = pathlib.Path(args.snapshot_out)
+        sp.parent.mkdir(parents=True, exist_ok=True)
+        sp.write_text(encoded, encoding="utf-8")
+        print(f"wrote {sp}")
+    if args.out:
+        out_dir = pathlib.Path(args.out)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        json_path = out_dir / "deterministic.json"
+        md_path = out_dir / "summary.md"
+        json_path.write_text(encoded, encoding="utf-8")
+        md_path.write_text(render_collect_summary(result), encoding="utf-8")
+        print(f"wrote {json_path} and {md_path}")
     return 0
 
 
@@ -858,15 +1389,26 @@ def main():
     parser = argparse.ArgumentParser(prog="deterministic.py")
     sub = parser.add_subparsers(dest="cmd", required=True)
     p_col = sub.add_parser("collect")
-    p_col.add_argument("--out", required=True)
+    p_col.add_argument("--out", default=None)
+    p_col.add_argument("--snapshot-out", default=None)
     p_col.add_argument("--kizu-bin", default=None)
     p_col.add_argument("--kizu-lib-dir", default=None)
     p_col.add_argument("--scale", default="m40")
     p_col.add_argument("--with-rust", action="store_true")
     p_col.add_argument("--with-c", action="store_true")
+    p_col.add_argument("--with-zig", action="store_true")
+    p_col.add_argument("--with-go", action="store_true")
+    p_col.add_argument("--all-langs", action="store_true")
+    p_col.add_argument("--full-compile", action="store_true")
     p_col.add_argument("--benchmarks", default=None)
     p_col.add_argument("--no-valgrind", action="store_true")
     p_col.add_argument("--mca-cpu", default=None)
+    p_col.add_argument("--snapshot-id", default=None)
+    p_col.add_argument("--kizu-label", default=None)
+    p_col.add_argument("--kizu-commit", default=None)
+    p_col.add_argument("--kizu-source", choices=["release", "main"], default=None)
+    p_col.add_argument("--platform", default=None)
+    p_col.add_argument("--reuse-non-kizu", default=None)
     p_col.set_defaults(func=cmd_collect)
     p_cmp = sub.add_parser("compare")
     p_cmp.add_argument("baseline")
@@ -874,6 +1416,8 @@ def main():
     p_cmp.add_argument("--fail-on-regression", type=float, default=None)
     p_cmp.set_defaults(func=cmd_compare)
     args = parser.parse_args()
+    if args.cmd == "collect" and not args.out and not args.snapshot_out:
+        parser.error("collect requires --out and/or --snapshot-out")
     return args.func(args)
 
 
