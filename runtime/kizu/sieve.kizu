@@ -1,6 +1,6 @@
 import std::process;
 
-fn sieve(flags: &var [2000000]bool) -> i64 {
+fn sieve(var flags: [2000000]bool) -> i64 {
     for 0..2000000 |i| {
         flags[i] = true;
     }
@@ -30,7 +30,7 @@ fn main() -> void {
     var flags = [2000000]bool{};
     var total = 0;
     for 0..(300 + process::arg_count()) |r| {
-        total = total + sieve(&var flags);
+        total = total + sieve(var flags);
     }
     print(total);
     return;

@@ -311,9 +311,11 @@ def main():
             if is_pinned:
                 source = spec["source"] or "release"
                 label = spec["label"] or pinned_tag
-                r = subprocess.run(["git", "ls-remote", cfg["kizu_repo"], f"refs/tags/{pinned_tag}"], env=env, stdout=subprocess.PIPE, text=True)
+                r = subprocess.run(["git", "ls-remote", cfg["kizu_repo"], f"refs/tags/{pinned_tag}^{{}}", f"refs/tags/{pinned_tag}"], env=env, stdout=subprocess.PIPE, text=True)
                 if r.returncode == 0 and r.stdout.strip():
-                    commit = r.stdout.strip().split()[0][:12]
+                    lines = [ln.strip().split() for ln in r.stdout.strip().splitlines() if ln.strip()]
+                    peeled = [parts[0] for parts in lines if len(parts) >= 2 and parts[1].endswith("^{}")]
+                    commit = (peeled[0] if peeled else lines[0][0])[:12]
             else:
                 if mirror is None:
                     mirror = os.path.join(work_dir, "kizu-mirror")

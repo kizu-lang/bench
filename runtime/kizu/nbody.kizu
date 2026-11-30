@@ -17,7 +17,7 @@ fn body(x: f64, y: f64, z: f64, vx: f64, vy: f64, vz: f64, mass: f64) -> Body {
     return Body { x: x, y: y, z: z, vx: vx * days, vy: vy * days, vz: vz * days, mass: mass * solar };
 }
 
-fn advance(bodies: &var [5]Body, dt: f64) -> void {
+fn advance(var bodies: [5]Body, dt: f64) -> void {
     for 0..5 |i| {
         for (i + 1)..5 |j| {
             let dx = bodies[i].x - bodies[j].x;
@@ -43,7 +43,7 @@ fn advance(bodies: &var [5]Body, dt: f64) -> void {
     return;
 }
 
-fn energy(bodies: &[5]Body) -> f64 {
+fn energy(let bodies: [5]Body) -> f64 {
     var e = 0.0;
     for 0..5 |i| {
         let b = bodies[i];
@@ -80,8 +80,8 @@ fn main() -> void {
     bodies[0].vz = 0.0 - pz / solar;
     let steps = 20000000 + process::arg_count();
     for 0..steps |s| {
-        advance(&var bodies, 0.01);
+        advance(var bodies, 0.01);
     }
-    print(cast<i64>(energy(&bodies) * 1000000000.0));
+    print(cast<i64>(energy(bodies) * 1000000000.0));
     return;
 }

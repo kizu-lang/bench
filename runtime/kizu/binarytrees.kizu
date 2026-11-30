@@ -6,7 +6,7 @@ struct Node {
     right: ?mem::Box<Node>,
 }
 
-fn (self: Node) deinit(allocator: Allocator) -> void {
+fn (move self: Node) deinit(allocator: Allocator) -> void {
     if self.left |l| {
         l.deinit(allocator);
     }
@@ -16,7 +16,7 @@ fn (self: Node) deinit(allocator: Allocator) -> void {
     return;
 }
 
-fn make(allocator: Allocator, depth: i64) -> !Node {
+fn make(allocator: Allocator, depth: i64) -> mem::Error!Node {
     if depth == 0 {
         return Node { left: null, right: null };
     }
@@ -28,7 +28,7 @@ fn make(allocator: Allocator, depth: i64) -> !Node {
     return Node { left: move lb, right: move rb };
 }
 
-fn check(node: &Node) -> i64 {
+fn check(let node: Node) -> i64 {
     var total = 1;
     if node.left |l| {
         let lb = l.borrow();
@@ -41,11 +41,11 @@ fn check(node: &Node) -> i64 {
     return total;
 }
 
-fn main() -> !void {
+fn main() -> mem::Error!void {
     let allocator = mem::page_allocator();
     let max = 18 + process::arg_count();
     let stretch = try make(allocator, max + 1);
-    var total = check(&stretch);
+    var total = check(stretch);
     stretch.deinit(allocator);
     let long_lived = try make(allocator, max);
     defer long_lived.deinit(allocator);
@@ -56,12 +56,12 @@ fn main() -> !void {
         while i < iterations {
             let t = try make(allocator, depth);
             defer t.deinit(allocator);
-            total = total + check(&t);
+            total = total + check(t);
             i = i + 1;
         }
         depth = depth + 2;
     }
-    total = total + check(&long_lived);
+    total = total + check(long_lived);
     print(total);
     return;
 }
