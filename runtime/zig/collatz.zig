@@ -1,5 +1,5 @@
 const std = @import("std");
-pub fn main(init: std.process.Init.Minimal) void {
+pub fn main(init: std.process.Init.Minimal) !void {
     var total: i64 = 0;
     var n: i64 = 1;
     const limit: i64 = 6000000 + @as(i64, @intCast(init.args.vector.len)) - 1;
@@ -16,5 +16,9 @@ pub fn main(init: std.process.Init.Minimal) void {
         }
         total += steps;
     }
-    std.debug.print("{d}\n", .{total});
+    var output_buffer: [64]u8 = undefined;
+    const io = std.Io.Threaded.global_single_threaded.io();
+    var output = std.Io.File.stdout().writerStreaming(io, &output_buffer);
+    try output.interface.print("{d}\n", .{total});
+    try output.interface.flush();
 }

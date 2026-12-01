@@ -47,7 +47,7 @@ fn energy(b: *const [5]Body) f64 {
     }
     return e;
 }
-pub fn main(init: std.process.Init.Minimal) void {
+pub fn main(init: std.process.Init.Minimal) !void {
     var b = [5]Body{
         body(0, 0, 0, 0, 0, 0, 1),
         body(4.84143144246472090e+00, -1.16032004402742839e+00, -1.03622044471123109e-01, 1.66007664274403694e-03, 7.69901118419740425e-03, -6.90460016972063023e-05, 9.54791938424326609e-04),
@@ -69,5 +69,9 @@ pub fn main(init: std.process.Init.Minimal) void {
     const steps = 20000000 + init.args.vector.len - 1;
     var s: usize = 0;
     while (s < steps) : (s += 1) advance(&b, 0.01);
-    std.debug.print("{d}\n", .{@as(i64, @intFromFloat(energy(&b) * 1000000000.0))});
+    var output_buffer: [64]u8 = undefined;
+    const io = std.Io.Threaded.global_single_threaded.io();
+    var output = std.Io.File.stdout().writerStreaming(io, &output_buffer);
+    try output.interface.print("{d}\n", .{@as(i64, @intFromFloat(energy(&b) * 1000000000.0))});
+    try output.interface.flush();
 }

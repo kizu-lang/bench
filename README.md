@@ -11,7 +11,7 @@ Kizu の compiler と生成コードの性能・build cache サイズ・コー�
 
 | | 内容 |
 |---|---|
-| Runtime `Ir` | `runtime/` の 6 本（fib、sieve、matmul、collatz、nbody、binarytrees）の Valgrind Callgrind 実行命令数 `Ir` と `c-O2` 比の幾何平均 |
+| Runtime `Ir` | `runtime/` の 9 本（fib、sieve、matmul、collatz、nbody、binarytrees、raytrace、json_parse、logagg）の Valgrind Callgrind 実行命令数 `Ir` と `c-O2` 比の幾何平均 |
 | Compile `Ir` | `compile/gen.py` が作る同形プロジェクト（既定 `m40` ≈ 28k LOC）の `cold` / `1-fn edit` / `noop` / `check` 実行命令数 `Ir` |
 | Build Cache | `m40` の cold build 直後の正確な inode 重複排除バイト数（`KIZU_CACHE_DIR`、Rust `target/`、C `.o`、Zig cache、`GOCACHE`） |
 | Codegen (`.text` / Spills) | 実行バイナリの ELF `.text` バイト数、総バイナリサイズ、逆アセンブルに基づくベンチマーク関数内の静的スタック spill 数 |
@@ -22,6 +22,18 @@ Kizu の compiler と生成コードの性能・build cache サイズ・コー�
 - **道具の版を固定。** `kizu`、`zig`、`go`、`hyperfine`、`just` は `kugi.toml` + `kugi.lock` に SHA-256 ごと固定し、システム `clang`・`rustc`/`cargo`・`valgrind` の厳密な版を各スナップショット JSON の `meta.tools` に記録します。
 - **問題の大きさは実行時に決まる。** 各プログラムは `argc - 1` を問題サイズに加算するため定数畳み込みできません。全言語の出力一致を `scripts/check.sh` で検証します。
 - **汎用 CPU ターゲットかつ同一最適化帯域で揃える。** Runtime は最適化ビルド同士（`kizu-direct --opt`、`kizu-llvm --opt`、`rust -O3`（`--edition 2021 -C opt-level=3`）、`c-O3`（`clang -O3`、`-march=native` なし）、`c-O2`（`clang -O2`）、`zig-fast`（`ReleaseFast -mcpu=baseline`）、`go`）を比較します。Compile・Cache・History は `Debug` 帯（`kizu-direct (debug)`、`kizu-llvm (debug)`、`rust-debug`、`zig-debug`、`go-noopt`、`c-O0`）と `Opt` 帯（`kizu-direct --opt`、`kizu-llvm --opt`、`rust-release`、`zig-fast`、`go`、`c-O2`、`c-O3`）を明確に分離して比較します。Go 等のランタイムが Valgrind 下で失敗する場合はスナップショット全体を中断せず `ir: null` として正直に記録し、cache / `.text` / spill は引き続き計測します。
+
+## 中規模ワークロード
+
+| ベンチマーク | 同一入力・アルゴリズム |
+|---|---|
+| `raytrace` | 145 球を中心座標の最長軸で中央値分割し、AABB 付き BVH を再帰走査。160×120 ピクセルを 16 サンプルずつ、最大 6 バウンスで描画。拡散、ファズ付き鏡面、誘電体の散乱を使い、量子化した RGB を FNV-1a で集約。 |
+| `json_parse` | 75,000 商品のカタログを生成し、7 回の再帰下降パースで文字列を UTF-8 に復号。子・兄弟をプール内の添字で参照する AST を走査し、キー数、深さ、在庫、タグで絞った価格を集約。再シリアライズした要約を FNV-1a で集約し、チェックサムと要約のバイト数を出力。 |
+| `logagg` | 300 局、125 万行の温度ストリームを生成し、同じ集計表に 7 回走査。FNV-1a、1,024 スロット、線形探索で局を同定。温度を整数の 0.1 度単位で集計し、局名順の最小・平均・最大を FNV-1a で集約。 |
+
+5 言語で同じ固定シードの LCG と作業量を使います。追加のコマンドライン引数 1 個ごとに、ピクセル当たりのサンプル数、商品数、または行数が 1 増えます。JSON は入力・AST ノード・復号済み文字列・要約用の連続バッファを各 1 回確保し、パースごとにカーソルを初期化して再利用します。ノードや文字列単位のヒープ確保はありません。C は固定容量のヒープ配列、Rust は `Vec`、Zig は確保済みスライス、Go は標準スライス、Kizu は単一の `Region` から得たスライスを使います。
+
+公式スナップショット採取は 9 本が既定です。履歴の Runtime Ir は全期間を同じ 6 本で比較します。`deterministic collect` と `colab-loop.sh` は旧コンパイラでも A/B 比較できるよう、既定で従来の 6 本を使います。どの採取コマンドでも `--benchmarks` で対象を指定できます。
 
 ## 走らせる
 
@@ -38,6 +50,7 @@ Google Colab の使い捨て CPU VM（1 セッションで複数 ref まとめ�
 scripts/record-colab-snapshot.sh \
   --ref v0.10.0 --label v0.10.0 --source release \
   --ref main \
+  --benchmarks fib,sieve,matmul,collatz,nbody,binarytrees \
   --scale m40 --rebuild-site
 ```
 

@@ -20,9 +20,13 @@ fn sieve(f: *[N]bool) i64 {
     }
     return count;
 }
-pub fn main(init: std.process.Init.Minimal) void {
+pub fn main(init: std.process.Init.Minimal) !void {
     var total: i64 = 0;
     var r: usize = 0;
     while (r < 300 + init.args.vector.len - 1) : (r += 1) total += sieve(&flags);
-    std.debug.print("{d}\n", .{total});
+    var output_buffer: [64]u8 = undefined;
+    const io = std.Io.Threaded.global_single_threaded.io();
+    var output = std.Io.File.stdout().writerStreaming(io, &output_buffer);
+    try output.interface.print("{d}\n", .{total});
+    try output.interface.flush();
 }

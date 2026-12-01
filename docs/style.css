@@ -603,6 +603,14 @@ code {
   table-layout: fixed;
 }
 
+.matrix-wrap:has(.matrix-table-wide) {
+  overflow-x: auto;
+}
+
+.matrix-table-wide {
+  min-width: 560px;
+}
+
 .matrix-table th,
 .matrix-table td {
   padding: 3px 4px;
