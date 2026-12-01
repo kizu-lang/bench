@@ -6,7 +6,7 @@ SCALE="m40"
 REBUILD_SITE=0
 COLAB_BIN="${COLAB_BIN:-colab}"
 COLAB_CONFIG=""
-BENCHMARKS=""
+BENCHMARKS="fib,sieve,matmul,collatz,nbody,binarytrees,raytrace,json_parse,logagg"
 KIZU_REPO="https://github.com/kizu-lang/kizu.git"
 
 declare -a REFS=()
@@ -24,7 +24,7 @@ Options:
   --out <path.json>            Output JSON path for the preceding --ref (optional)
   --source <release|main>      Snapshot source tag for the preceding --ref (optional)
   --scale <m10|m40>            Compile benchmark scale (default: m40)
-  --benchmarks <csv>           Optional benchmark subset
+  --benchmarks <csv>           Optional benchmark subset (default: all nine)
   --kizu-repo <url>            Kizu git URL (default: https://github.com/kizu-lang/kizu.git)
   --colab-bin <path>           Path to colab CLI (default: colab)
   --colab-config <path>        Path to isolated colab session config JSON (default: temp file)

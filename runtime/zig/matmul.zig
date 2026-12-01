@@ -15,7 +15,7 @@ fn matmul(x: *const [S * S]f64, y: *const [S * S]f64, z: *[S * S]f64) void {
         }
     }
 }
-pub fn main(init: std.process.Init.Minimal) void {
+pub fn main(init: std.process.Init.Minimal) !void {
     var i: usize = 0;
     while (i < S * S) : (i += 1) {
         a[i] = @as(f64, @floatFromInt(i % 7)) * 0.5;
@@ -28,5 +28,9 @@ pub fn main(init: std.process.Init.Minimal) void {
         matmul(&a, &b, &c);
         total += c[(r % 40) * 1000 + r % 200];
     }
-    std.debug.print("{d}\n", .{@as(i64, @intFromFloat(total))});
+    var output_buffer: [64]u8 = undefined;
+    const io = std.Io.Threaded.global_single_threaded.io();
+    var output = std.Io.File.stdout().writerStreaming(io, &output_buffer);
+    try output.interface.print("{d}\n", .{@as(i64, @intFromFloat(total))});
+    try output.interface.flush();
 }

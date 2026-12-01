@@ -8,7 +8,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 COLAB_DIR = os.path.join(ROOT, "results", "colab")
 OUT_PATH = os.path.join(ROOT, "docs", "data.json")
 
-PROGRAMS = ["fib", "sieve", "matmul", "collatz", "nbody", "binarytrees"]
+CLASSIC_PROGRAMS = ["fib", "sieve", "matmul", "collatz", "nbody", "binarytrees"]
+PROGRAMS = CLASSIC_PROGRAMS + ["raytrace", "json_parse", "logagg"]
 RUNTIME_VARIANTS = ["kizu-direct", "kizu-llvm", "rust", "c-O3", "c-O2", "zig-fast", "go"]
 COMPILE_DEBUG = ["kizu-direct", "kizu-llvm", "rust-debug", "c-O0", "zig-debug", "go-noopt"]
 COMPILE_OPT = ["kizu-direct-opt", "kizu-llvm-opt", "rust-release", "c-O2", "c-O3", "zig-fast", "go"]
@@ -125,6 +126,7 @@ def build_data():
         "schema_version": 2,
         "platform": "Colab Linux x86_64 · Deterministic (Callgrind Ir)",
         "programs": PROGRAMS,
+        "classic_programs": CLASSIC_PROGRAMS,
         "runtime_variants": RUNTIME_VARIANTS,
         "compile_variants": {
             "debug": COMPILE_DEBUG,

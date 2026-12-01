@@ -60,7 +60,10 @@
     matmul: "mat",
     collatz: "col",
     nbody: "nbody",
-    binarytrees: "bt"
+    binarytrees: "bt",
+    raytrace: "raytrace",
+    json_parse: "JSON",
+    logagg: "logagg"
   };
 
   const OUTLIER_LOG_THRESHOLD = 6;
@@ -166,6 +169,17 @@
   function hasRuntimeBaseO3(snap) {
     const v = snap && snap.runtime && snap.runtime.variants;
     return !!(v && v["c-O3"] && v["c-O3"].ir_ratio_vs_c_o3 !== null && v["c-O3"].ir_ratio_vs_c_o3 !== undefined);
+  }
+
+  function snapshotPrograms(variants) {
+    return state.data.programs.filter((p) => Object.values(variants).some((v) => v.programs[p]));
+  }
+
+  function classicRuntimeRatio(entry, useO3) {
+    if (!entry) return null;
+    const ratios = state.data.classic_programs.map((p) => progRatio(entry.programs[p], useO3));
+    if (ratios.some((ratio) => !(ratio > 0))) return null;
+    return Math.exp(ratios.reduce((sum, ratio) => sum + Math.log(ratio), 0) / ratios.length);
   }
 
   function runtimeRatio(entry, useO3) {
@@ -515,7 +529,7 @@
     );
 
     const variants = (snap.runtime && snap.runtime.variants) || {};
-    const programs = state.data.programs;
+    const programs = snapshotPrograms(variants);
     const useO3 = hasRuntimeBaseO3(snap);
     const baseKey = useO3 ? "c-O3" : "c-O2";
     const baseLabel = useO3 ? "c-O3" : "c-O2";
@@ -587,7 +601,7 @@
         .join("");
 
       contentHtml = `<div class="matrix-wrap">
-        <table class="matrix-table">
+        <table class="matrix-table${programs.length > 6 ? " matrix-table-wide" : ""}">
           <thead>
             <tr>
               <th>Variant</th>
@@ -846,7 +860,7 @@
     }
 
     const variants = (snap.runtime && snap.runtime.variants) || {};
-    const programs = state.data.programs;
+    const programs = snapshotPrograms(variants);
     const rtKeys = state.data.runtime_variants.filter((v) => variants[v]);
 
     if (state.caMode === "text") {
@@ -999,13 +1013,13 @@
           name: k,
           label: runtimeLabel(k),
           color: colorOf(k),
-          points: snaps.map((s) => runtimeRatio(s.runtime && s.runtime.variants[k], useO3)),
+          points: snaps.map((s) => classicRuntimeRatio(s.runtime && s.runtime.variants[k], useO3)),
           dashed: k === baseKey,
           width: k.startsWith("kizu") ? 2.4 : 1.7
         }))
         .filter((s) => s.points.some((v) => v !== null && v !== undefined));
 
-      sub.textContent = `--opt vs ${baseKey} · ${snaps.length} snapshots`;
+      sub.textContent = `6 classic benchmarks · --opt vs ${baseKey}`;
       const legend = `<div class="legend-row">${series
         .map((s) => {
           const cur = s.points[selIdx >= 0 ? selIdx : s.points.length - 1];
@@ -1189,7 +1203,7 @@
     const snap = currentSnap();
     if (!snap || !snap.runtime) return;
     const variants = snap.runtime.variants || {};
-    const programs = state.data.programs;
+    const programs = snapshotPrograms(variants);
     const useO3 = hasRuntimeBaseO3(snap);
     const baseLabel = useO3 ? "c-O3" : "c-O2";
     const keys = state.data.runtime_variants.filter((v) => variants[v]);
@@ -1226,7 +1240,7 @@
 
     const html = `<div class="modal-section">
       <h3>Runtime Callgrind Ir, .text &amp; Spills (--opt / -O3 / -O2 / ReleaseFast)</h3>
-      <p class="modal-note">Executed instructions (Ir) and ratio vs <code>${esc(baseLabel)}</code> (baseline CPU) across all 6 benchmarks.</p>
+      <p class="modal-note">Executed instructions (Ir) and ratio vs <code>${esc(baseLabel)}</code> (baseline CPU) across the ${programs.length} benchmarks in this snapshot.</p>
       <div class="table-scroll">
         <table class="detail-table">
           <thead><tr><th>Variant</th>${programs.map((p) => `<th>${esc(p)}</th>`).join("")}<th>Geo vs ${esc(baseLabel)}</th><th>.text geo</th><th>Spills</th></tr></thead>
@@ -1358,8 +1372,8 @@
         const cold = (s.compiler && s.compiler.phases && s.compiler.phases.cold) || {};
         const edit = (s.compiler && s.compiler.phases && s.compiler.phases.edit) || {};
         const cache = (s.compiler && s.compiler.cache) || {};
-        const klR = runtimeRatio(v["kizu-llvm"], useO3);
-        const kdR = runtimeRatio(v["kizu-direct"], useO3);
+        const klR = classicRuntimeRatio(v["kizu-llvm"], useO3);
+        const kdR = classicRuntimeRatio(v["kizu-direct"], useO3);
         const kl = klR !== null && klR !== undefined ? `${klR.toFixed(2)}×` : "—";
         const kd = kdR !== null && kdR !== undefined ? `${kdR.toFixed(2)}×` : "—";
         const kdCold = cold["kizu-direct"] && cold["kizu-direct"].ir ? fmtIrShort(cold["kizu-direct"].ir) : "—";
@@ -1381,7 +1395,7 @@
 
     const html = `<div class="modal-section">
       <h3>Canonical Colab Snapshots (${snaps.length})</h3>
-      <p class="modal-note">Click any snapshot to inspect it in the cockpit. Runtime ratios are vs <code>${esc(baseLabel)}</code>; compile &amp; cache columns show debug tier (<code>kizu-direct (debug)</code>).</p>
+      <p class="modal-note">Click any snapshot to inspect it in the cockpit. Runtime ratios cover the six classic benchmarks vs <code>${esc(baseLabel)}</code>; compile &amp; cache columns show debug tier (<code>kizu-direct (debug)</code>).</p>
       <div class="table-scroll">
         <table class="detail-table">
           <thead><tr><th>Snapshot</th><th>Date</th><th>llvm --opt</th><th>direct --opt</th><th>direct (dbg) cold</th><th>direct (dbg) 1-fn</th><th>dbg cache</th><th>direct spills</th></tr></thead>

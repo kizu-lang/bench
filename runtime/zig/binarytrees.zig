@@ -21,7 +21,7 @@ fn check(n: *const Node) i64 {
     if (n.right) |r| t += check(r);
     return t;
 }
-pub fn main(init: std.process.Init.Minimal) void {
+pub fn main(init: std.process.Init.Minimal) !void {
     const max = 18 + init.args.vector.len - 1;
     const stretch = make(max + 1);
     var total = check(stretch);
@@ -39,5 +39,9 @@ pub fn main(init: std.process.Init.Minimal) void {
     }
     total += check(long);
     free(long);
-    std.debug.print("{d}\n", .{total});
+    var output_buffer: [64]u8 = undefined;
+    const io = std.Io.Threaded.global_single_threaded.io();
+    var output = std.Io.File.stdout().writerStreaming(io, &output_buffer);
+    try output.interface.print("{d}\n", .{total});
+    try output.interface.flush();
 }

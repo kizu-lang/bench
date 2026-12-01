@@ -16,7 +16,8 @@ import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-ALL_BENCHMARKS = ["fib", "sieve", "matmul", "collatz", "nbody", "binarytrees"]
+CLASSIC_BENCHMARKS = ["fib", "sieve", "matmul", "collatz", "nbody", "binarytrees"]
+ALL_BENCHMARKS = CLASSIC_BENCHMARKS + ["raytrace", "json_parse", "logagg"]
 BENCH_FUNCS = {
     "fib": ("fib", "main"),
     "sieve": ("sieve", "main"),
@@ -24,6 +25,30 @@ BENCH_FUNCS = {
     "collatz": ("collatz", "main"),
     "nbody": ("body", "advance", "energy", "main"),
     "binarytrees": ("make", "check", "deinit", "main"),
+    "logagg": (
+        "next_random", "fnv_offset", "hash_byte", "make_station_names", "generate",
+        "same_name", "lookup", "parse_temperature", "aggregate", "less_name",
+        "sort_stations", "hash_temperature", "render_summary",
+        "main",
+    ),
+    "json_parse": (
+        "next_random", "put", "append_text", "append_key", "append_int", "generate",
+        "peek", "take", "expect", "whitespace", "keyword",
+        "digit", "hex_digit", "hex_quad", "escape_scalar", "utf8_scalar",
+        "store_utf8", "parse_string", "decimal_scale", "parse_number", "parse_value",
+        "equals", "query", "append_escaped", "summarize", "hash_summary",
+        "main",
+    ),
+    "raytrace": (
+        "add", "sub", "scale", "multiply", "dot",
+        "unit", "axis", "minimum", "maximum", "random_unit",
+        "random_ball", "build_scene", "sphere_box", "enclose", "split_axis",
+        "sort_centers", "build_bvh", "hits_box", "hit_sphere", "traverse",
+        "inverse_component", "reflection", "reflectance", "refraction", "sky",
+        "scatter_diffuse", "scatter_metal", "scatter_glass", "scatter_material", "trace_ray",
+        "quantize", "hash_byte", "render",
+        "main",
+    ),
 }
 ARM64_MEM_PREFIXES = ("ldr", "str", "ldp", "stp", "ldur", "stur")
 RUNTIME_SYMBOL_PREFIXES = (
@@ -1233,7 +1258,7 @@ def cmd_collect(args):
                 sys.stderr.write(f"error: unknown benchmark '{b}'\n")
                 return 2
     else:
-        benchmarks = list(ALL_BENCHMARKS)
+        benchmarks = list(CLASSIC_BENCHMARKS)
     with_rust = args.with_rust or args.all_langs
     with_c = args.with_c or args.all_langs
     with_zig = args.with_zig or args.all_langs
@@ -1284,9 +1309,10 @@ def cmd_collect(args):
         pending_jobs = []
         built_bins = {}
         for variant in variants:
-            if reuse_data and not variant.startswith("kizu") and variant in (reuse_data.get("runtime") or {}):
+            reused = (reuse_data or {}).get("runtime", {}).get(variant)
+            if reused and not variant.startswith("kizu") and set(reused.get("benchmarks") or {}) == set(benchmarks):
                 log_progress(f"runtime {variant} reused")
-                runtime_data[variant] = json.loads(json.dumps(reuse_data["runtime"][variant]))
+                runtime_data[variant] = json.loads(json.dumps(reused))
                 continue
             built_bins[variant] = {}
             for bench in benchmarks:
