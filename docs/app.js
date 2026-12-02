@@ -426,21 +426,21 @@
     const useO3 = hasRuntimeBaseO3(snap);
     const baseName = useO3 ? "C -O3" : "C -O2";
 
-    let kpi1 = { label: `Runtime Ir vs ${baseName}`, tag: "kizu-llvm --opt", val: "—", cls: "accent", delta: "no runtime Ir" };
     const klRatio = runtimeRatio(rt["kizu-llvm"], useO3);
-    if (klRatio !== null && klRatio !== undefined) {
-      const kdRatio = runtimeRatio(rt["kizu-direct"], useO3);
-      const ruRatio = runtimeRatio(rt["rust"], useO3);
-      const kd = kdRatio !== null && kdRatio !== undefined ? `${kdRatio.toFixed(2)}×` : "—";
-      const ru = ruRatio !== null && ruRatio !== undefined ? `${ruRatio.toFixed(2)}×` : "—";
-      kpi1 = {
-        label: `Runtime Ir vs ${baseName}`,
-        tag: "kizu-llvm --opt",
-        val: `${klRatio.toFixed(2)}×`,
-        cls: "accent",
-        delta: `direct --opt ${kd} · rust -O3 ${ru}`
-      };
-    }
+    const kdRatio = runtimeRatio(rt["kizu-direct"], useO3);
+    const ruRatio = runtimeRatio(rt["rust"], useO3);
+    const runtimeVariant = klRatio != null ? "kizu-llvm" : "kizu-direct";
+    const primaryRatio = klRatio ?? kdRatio;
+    const runtimeDetails = [];
+    if (klRatio != null && kdRatio != null) runtimeDetails.push(`direct --opt ${kdRatio.toFixed(2)}×`);
+    if (ruRatio != null) runtimeDetails.push(`rust -O3 ${ruRatio.toFixed(2)}×`);
+    const kpi1 = {
+      label: `Runtime Ir vs ${baseName}`,
+      tag: RUNTIME_LABELS[runtimeVariant],
+      val: primaryRatio != null ? `${primaryRatio.toFixed(2)}×` : "—",
+      cls: "accent",
+      delta: primaryRatio != null ? runtimeDetails.join(" · ") : "no runtime Ir"
+    };
 
     let kpi2 = { label: `Cold Compile Ir (${scale})`, tag: "kizu-direct (debug)", val: "—", cls: "cobalt", delta: "no cold Ir" };
     const cold = phases.cold || {};
@@ -1185,7 +1185,7 @@
           </div>
           <div class="method-card">
             <h4>c-O3 vs c-O2 &amp; Same-Tier Fairness</h4>
-            <p><code>c-O3</code> (<code>clang -O3</code>, baseline x86_64 CPU without <code>-march=native</code>) matches the optimization level of <code>kizu-llvm --opt</code> and <code>rust -O3</code> (<code>-C opt-level=3</code>), while <code>c-O2</code> (<code>clang -O2</code>) is kept alongside as the conservative C baseline. Compile, Cache, and History strictly separate <code>Debug</code> and <code>Opt</code> tiers so optimization levels are never mixed.</p>
+            <p><code>c-O3</code> (<code>clang -O3</code>, baseline x86_64 CPU without <code>-march=native</code>) is the C baseline for <code>kizu-direct --opt</code>, historical <code>kizu-llvm --opt</code>, and <code>rust -O3</code> (<code>-C opt-level=3</code>), while <code>c-O2</code> (<code>clang -O2</code>) is kept alongside as the conservative C baseline. Compile, Cache, and History strictly separate <code>Debug</code> and <code>Opt</code> tiers so optimization levels are never mixed.</p>
           </div>
           <div class="method-card">
             <h4>Auto Log Scale &amp; Exact Artifacts</h4>

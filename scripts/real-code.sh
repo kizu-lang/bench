@@ -16,6 +16,10 @@ if selected kizu; then
   echo "kizu_compiler_lines $kl" >> "$out_abs/lines.txt"
   mkdir -p "$W/h"
   printf 'fn main() -> void {\n    print(1);\n    return;\n}\n' > "$W/h/h.kizu"
+  optimized_variant=kizu-llvm-opt-cold
+  if [ "$KIZU_LLVM_SUPPORTED" = 0 ]; then
+    optimized_variant=kizu-direct-opt-cold
+  fi
   for f in "" "--opt $KIZU_LLVM"; do
     KIZU_CACHE_DIR="$W/kseed" "$K" build --target native $f -o "$W/h/hk" "$W/h/h.kizu" > /dev/null
   done
@@ -24,7 +28,7 @@ if selected kizu; then
   hf kizu-check --warmup 1 --runs 5 "$K check compiler"
   hf kizu-default-cold --warmup 1 --runs 5 \
     --prepare "bash -c 'rm -rf $W/kc && cp -R $W/kseed $W/kc'" "$K build --target native -o $W/kz compiler"
-  hf kizu-llvm-opt-cold --warmup 0 --runs 3 \
+  hf "$optimized_variant" --warmup 0 --runs 3 \
     --prepare "bash -c 'rm -rf $W/kc && cp -R $W/kseed $W/kc'" "$K build --target native --opt $KIZU_LLVM -o $W/kz compiler"
 fi
 if selected go; then

@@ -4,6 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCALE="m40"
 REBUILD_SITE=0
+REUSE_NON_KIZU=""
 COLAB_BIN="${COLAB_BIN:-colab}"
 COLAB_CONFIG=""
 BENCHMARKS="fib,sieve,matmul,collatz,nbody,binarytrees,raytrace,json_parse,logagg"
@@ -28,6 +29,7 @@ Options:
   --kizu-repo <url>            Kizu git URL (default: https://github.com/kizu-lang/kizu.git)
   --colab-bin <path>           Path to colab CLI (default: colab)
   --colab-config <path>        Path to isolated colab session config JSON (default: temp file)
+  --reuse-non-kizu <path.json> Reuse baseline rows when the runner tools match
   --rebuild-site               Run scripts/build-site-data.py after saving snapshots
 EOF
 }
@@ -70,6 +72,7 @@ while [ "$#" -gt 0 ]; do
     --kizu-repo) KIZU_REPO="$2"; shift 2 ;;
     --colab-bin) COLAB_BIN="$2"; shift 2 ;;
     --colab-config) COLAB_CONFIG="$2"; shift 2 ;;
+    --reuse-non-kizu) REUSE_NON_KIZU="$2"; shift 2 ;;
     --rebuild-site) REBUILD_SITE=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
@@ -89,6 +92,11 @@ if ! command -v "$COLAB_BIN" > /dev/null 2>&1; then
     echo "error: colab CLI not found in PATH" >&2
     exit 1
   fi
+fi
+
+if [ -n "$REUSE_NON_KIZU" ] && [ ! -f "$REUSE_NON_KIZU" ]; then
+  echo "error: non-Kizu baseline snapshot is missing" >&2
+  exit 2
 fi
 
 WORK="$(mktemp -d)"
@@ -146,7 +154,7 @@ with open(out_path, "w", encoding="utf-8") as f:
 PYEOF
 
 RUNNER="${WORK}/colab_runner.py"
-python3 - "$RUNNER" "$BUNDLE" "$SPECS_JSON" <<'PYEOF'
+python3 - "$RUNNER" "$BUNDLE" "$SPECS_JSON" "$REUSE_NON_KIZU" <<'PYEOF'
 import base64
 import pathlib
 import sys
@@ -154,6 +162,8 @@ import sys
 runner_path = pathlib.Path(sys.argv[1])
 bundle_b64 = base64.b64encode(pathlib.Path(sys.argv[2]).read_bytes()).decode("ascii")
 specs_b64 = base64.b64encode(pathlib.Path(sys.argv[3]).read_bytes()).decode("ascii")
+
+reuse_b64 = base64.b64encode(pathlib.Path(sys.argv[4]).read_bytes()).decode("ascii") if sys.argv[4] else ""
 
 template = r'''
 import base64
@@ -174,6 +184,7 @@ import urllib.request
 
 BUNDLE_B64 = "__BUNDLE_B64__"
 SPECS_B64 = "__SPECS_B64__"
+REUSE_B64 = "__REUSE_B64__"
 KUGI_VERSION = "0.1.0"
 KUGI_ASSET = "kugi-0.1.0-linux-x86_64.tar.gz"
 KUGI_SHA256 = "be5e5a997d85300e198768a0dc2999ec2d12cd4d56bda09b393b8625f9998b01"
@@ -277,7 +288,16 @@ def build_kizu_ref(bench_dir, work_dir, mirror, ref, idx, env):
     os.makedirs(os.path.join(prefix, "bin"), exist_ok=True)
     os.makedirs(os.path.join(prefix, "lib"), exist_ok=True)
     log(f"building kizu {ref} ({commit[:8]})")
-    build_sh = 'cd "$1" && scripts/gen-selfhost-version.sh && KIZU_LIB_DIR="" KIZU_CACHE_DIR="$2" kizu build --target native --opt --backend llvm -o "$3" compiler'
+    build_sh = """
+cd "$1"
+scripts/gen-selfhost-version.sh
+kizu_help=$(kizu 2>&1 || true)
+build_flags=(--target native --opt)
+if [[ "$kizu_help" == *"--backend direct"* && "$kizu_help" == *"--emit-llvm"* ]]; then
+  build_flags+=(--backend llvm)
+fi
+KIZU_LIB_DIR="" KIZU_CACHE_DIR="$2" kizu build "${build_flags[@]}" -o "$3" compiler
+"""
     run(["kugi", "exec", "--", "bash", "-euo", "pipefail", "-c", build_sh, "_", src, seed_cache, os.path.join(prefix, "bin", "kizu")], cwd=bench_dir, env=env)
     shutil.copytree(os.path.join(src, "lib", "kizu"), os.path.join(prefix, "lib", "kizu"))
     shutil.rmtree(src, ignore_errors=True)
@@ -287,6 +307,8 @@ def build_kizu_ref(bench_dir, work_dir, mirror, ref, idx, env):
 
 def main():
     cfg = json.loads(base64.b64decode(SPECS_B64).decode("utf-8"))
+    if sys.platform != "linux" or os.uname().machine != "x86_64":
+        raise RuntimeError("canonical snapshots require Linux x86_64")
     env = dict(os.environ)
     with tempfile.TemporaryDirectory(prefix="kizu-snap-") as work_dir:
         bench_dir = os.path.join(work_dir, "bench")
@@ -301,6 +323,9 @@ def main():
         pinned_tag = f"v{pinned_ver}" if pinned_ver else ""
         mirror = None
         first_snap_file = None
+        if REUSE_B64:
+            first_snap_file = os.path.join(work_dir, "reuse.json")
+            pathlib.Path(first_snap_file).write_bytes(base64.b64decode(REUSE_B64))
         for spec in cfg["specs"]:
             ref = spec["ref"]
             idx = spec["index"]
@@ -341,6 +366,7 @@ def main():
                 "collect",
                 "--all-langs",
                 "--cachegrind-nosim",
+                "--verify-stdout",
                 "--scale",
                 cfg["scale"],
                 "--snapshot-out",
@@ -380,7 +406,7 @@ if __name__ == "__main__":
     main()
 '''
 
-rendered = template.replace("__BUNDLE_B64__", bundle_b64).replace("__SPECS_B64__", specs_b64)
+rendered = template.replace("__BUNDLE_B64__", bundle_b64).replace("__SPECS_B64__", specs_b64).replace("__REUSE_B64__", reuse_b64)
 runner_path.write_text(rendered, encoding="utf-8")
 PYEOF
 

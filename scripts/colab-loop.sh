@@ -133,7 +133,12 @@ build_ref() {
   kugi exec -- bash -euo pipefail -c '
     cd "$1"
     scripts/gen-selfhost-version.sh
-    KIZU_LIB_DIR="" KIZU_CACHE_DIR="$2" kizu build --target native --opt --backend llvm -o "$3" compiler
+    kizu_help=$(kizu 2>&1 || true)
+    build_flags=(--target native --opt)
+    if [[ "$kizu_help" == *"--backend direct"* && "$kizu_help" == *"--emit-llvm"* ]]; then
+      build_flags+=(--backend llvm)
+    fi
+    KIZU_LIB_DIR="" KIZU_CACHE_DIR="$2" kizu build "${build_flags[@]}" -o "$3" compiler
   ' _ "$src" "$seed_cache" "${prefix}/bin/kizu"
   cp -R "${src}/lib/kizu" "${prefix}/lib/kizu"
   rm -rf "$src" "$seed_cache"
@@ -172,15 +177,13 @@ kugi exec -- python3 scripts/deterministic.py collect \
   --kizu-lib-dir "${WORK}/install-candidate/lib/kizu" \
   "${extra_args[@]}"
 
-cmp_args=()
+cmp_args=("${OUT_ABS}/baseline/deterministic.json" "${OUT_ABS}/candidate/deterministic.json")
 if [ -n "$FAIL_ON_REGRESSION" ]; then
   cmp_args+=(--fail-on-regression "$FAIL_ON_REGRESSION")
 fi
 
 status=0
 python3 scripts/deterministic.py compare \
-  "${OUT_ABS}/baseline/deterministic.json" \
-  "${OUT_ABS}/candidate/deterministic.json" \
   "${cmp_args[@]}" | tee "${OUT_ABS}/comparison.md" || status=$?
 
 exit "$status"

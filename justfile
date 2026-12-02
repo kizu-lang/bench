@@ -37,3 +37,6 @@ heap label rev input="":
 
 clean:
     @rm -rf target
+
+record-colab *args="":
+    @kugi exec -- bash scripts/record-colab-snapshot.sh {{args}}

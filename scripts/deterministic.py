@@ -2,6 +2,7 @@
 import argparse
 import concurrent.futures
 import datetime
+import hashlib
 import glob
 import json
 import os
@@ -586,6 +587,7 @@ def measure_build_variant(
     timeout=300,
     vg_mode="callgrind",
     cold_cmd=None,
+    binary_metrics=None,
 ):
     prep_fn()
     run_cold = cold_cmd or cmd
@@ -617,6 +619,16 @@ def measure_build_variant(
         "project_bytes": max(0, tot - seed_bytes),
         "files": files,
     }
+    if binary_metrics and os.path.isfile(os.path.join(cwd, binary_metrics[0])):
+        binary, arch, objdump_path = binary_metrics
+        binary = os.path.join(cwd, binary)
+        disassembly = analyze_disassembly(binary, "", arch, objdump_path)
+        cache_entry.update({
+            "binary_bytes": os.path.getsize(binary),
+            "text_bytes": get_text_size(binary, objdump_path),
+            "text_instructions": disassembly["text_instructions"],
+            "text_spills": disassembly["text_spills"],
+        })
     if full_phases and use_valgrind:
         if cold_vg_ok:
             log_progress(f"compile {name} noop ({vg_mode})")
@@ -653,6 +665,8 @@ def collect_compiler_metrics(
     valgrind_reason,
     reuse_compiler=None,
     vg_mode="callgrind",
+    kizu_llvm=True,
+    binary_metrics=None,
 ):
     m_match = re.fullmatch(r"m(\d+)", scale)
     if not m_match:
@@ -708,6 +722,7 @@ def collect_compiler_metrics(
             full_compile,
             timeout=300,
             vg_mode=vg_mode,
+            binary_metrics=("app-direct", *binary_metrics) if binary_metrics else None,
         )
         callgrind_out["direct_cold"] = cold_e
         phases["cold"]["kizu-direct"] = cold_e
@@ -746,6 +761,7 @@ def collect_compiler_metrics(
                 True,
                 timeout=300,
                 vg_mode=vg_mode,
+                binary_metrics=("app-direct-opt", *binary_metrics) if binary_metrics else None,
             )
             phases["cold"]["kizu-direct-opt"] = cold_e
             phases["noop"]["kizu-direct-opt"] = noop_e
@@ -754,91 +770,92 @@ def collect_compiler_metrics(
     else:
         callgrind_out["direct_cold"] = {"ir": None, "reason": "direct backend unsupported"}
 
-    seed_llvm = os.path.join(seeds_dir, "kc-llvm")
-    s_env = dict(env, KIZU_CACHE_DIR=seed_llvm)
-    seed_llvm_cmd = [kizu_bin, "build", "--target", "native"]
-    if kizu_direct:
-        seed_llvm_cmd.extend(["--backend", "llvm"])
-    seed_llvm_cmd.extend(["-o", os.path.join(hello_dir, "hk-l"), hello_src])
-    res = run_cmd(seed_llvm_cmd, env=s_env)
-    if res.returncode != 0:
-        raise RuntimeError(f"kizu-llvm seed failed: {sanitize_text(res.stderr)}")
-    seed_l_bytes, _ = measure_paths([seed_llvm])
-    kc_llvm = os.path.join(work_dir, "kc-llvm")
-    b_env = dict(env, KIZU_CACHE_DIR=kc_llvm)
-    llvm_cmd = [kizu_bin, "build", "--target", "native"]
-    if kizu_direct:
-        llvm_cmd.extend(["--backend", "llvm"])
-    llvm_cmd.extend(["-o", "app-llvm", "."])
-
-    def prep_kl():
-        shutil.rmtree(kc_llvm, ignore_errors=True)
-        shutil.rmtree(local_cache, ignore_errors=True)
-        shutil.copytree(seed_llvm, kc_llvm)
-
-    cold_e, noop_e, edit_e, cache_e = measure_build_variant(
-        "kizu-llvm",
-        kizu_proj,
-        llvm_cmd,
-        prep_kl,
-        [kc_llvm, local_cache],
-        seed_l_bytes,
-        kizu_m0,
-        b_env,
-        use_valgrind and full_compile,
-        valgrind_reason if full_compile else "skipped (non-full compile)",
-        full_compile,
-        timeout=600,
-        vg_mode=vg_mode,
-    )
-    if full_compile:
-        phases["cold"]["kizu-llvm"] = cold_e
-        phases["noop"]["kizu-llvm"] = noop_e
-        phases["edit"]["kizu-llvm"] = edit_e
-    cache_out["kizu-llvm"] = cache_e
-
-    if full_compile:
-        seed_llvm_opt = os.path.join(seeds_dir, "kc-llvm-opt")
-        s_env_lo = dict(env, KIZU_CACHE_DIR=seed_llvm_opt)
-        seed_lo_cmd = [kizu_bin, "build", "--target", "native", "--opt"]
+    if kizu_llvm:
+        seed_llvm = os.path.join(seeds_dir, "kc-llvm")
+        s_env = dict(env, KIZU_CACHE_DIR=seed_llvm)
+        seed_llvm_cmd = [kizu_bin, "build", "--target", "native"]
         if kizu_direct:
-            seed_lo_cmd.extend(["--backend", "llvm"])
-        seed_lo_cmd.extend(["-o", os.path.join(hello_dir, "hk-lo"), hello_src])
-        res = run_cmd(seed_lo_cmd, env=s_env_lo)
+            seed_llvm_cmd.extend(["--backend", "llvm"])
+        seed_llvm_cmd.extend(["-o", os.path.join(hello_dir, "hk-l"), hello_src])
+        res = run_cmd(seed_llvm_cmd, env=s_env)
         if res.returncode != 0:
-            raise RuntimeError(f"kizu-llvm-opt seed failed: {sanitize_text(res.stderr)}")
-        seed_lo_bytes, _ = measure_paths([seed_llvm_opt])
-        kc_llvm_opt = os.path.join(work_dir, "kc-llvm-opt")
-        b_env_lo = dict(env, KIZU_CACHE_DIR=kc_llvm_opt)
-        lo_cmd = [kizu_bin, "build", "--target", "native", "--opt"]
+            raise RuntimeError(f"kizu-llvm seed failed: {sanitize_text(res.stderr)}")
+        seed_l_bytes, _ = measure_paths([seed_llvm])
+        kc_llvm = os.path.join(work_dir, "kc-llvm")
+        b_env = dict(env, KIZU_CACHE_DIR=kc_llvm)
+        llvm_cmd = [kizu_bin, "build", "--target", "native"]
         if kizu_direct:
-            lo_cmd.extend(["--backend", "llvm"])
-        lo_cmd.extend(["-o", "app-llvm-opt", "."])
+            llvm_cmd.extend(["--backend", "llvm"])
+        llvm_cmd.extend(["-o", "app-llvm", "."])
 
-        def prep_klo():
-            shutil.rmtree(kc_llvm_opt, ignore_errors=True)
+        def prep_kl():
+            shutil.rmtree(kc_llvm, ignore_errors=True)
             shutil.rmtree(local_cache, ignore_errors=True)
-            shutil.copytree(seed_llvm_opt, kc_llvm_opt)
+            shutil.copytree(seed_llvm, kc_llvm)
 
         cold_e, noop_e, edit_e, cache_e = measure_build_variant(
-            "kizu-llvm-opt",
+            "kizu-llvm",
             kizu_proj,
-            lo_cmd,
-            prep_klo,
-            [kc_llvm_opt, local_cache],
-            seed_lo_bytes,
+            llvm_cmd,
+            prep_kl,
+            [kc_llvm, local_cache],
+            seed_l_bytes,
             kizu_m0,
-            b_env_lo,
-            use_valgrind,
-            valgrind_reason,
-            True,
-            timeout=480,
+            b_env,
+            use_valgrind and full_compile,
+            valgrind_reason if full_compile else "skipped (non-full compile)",
+            full_compile,
+            timeout=600,
             vg_mode=vg_mode,
         )
-        phases["cold"]["kizu-llvm-opt"] = cold_e
-        phases["noop"]["kizu-llvm-opt"] = noop_e
-        phases["edit"]["kizu-llvm-opt"] = edit_e
-        cache_out["kizu-llvm-opt"] = cache_e
+        if full_compile:
+            phases["cold"]["kizu-llvm"] = cold_e
+            phases["noop"]["kizu-llvm"] = noop_e
+            phases["edit"]["kizu-llvm"] = edit_e
+        cache_out["kizu-llvm"] = cache_e
+
+        if full_compile:
+            seed_llvm_opt = os.path.join(seeds_dir, "kc-llvm-opt")
+            s_env_lo = dict(env, KIZU_CACHE_DIR=seed_llvm_opt)
+            seed_lo_cmd = [kizu_bin, "build", "--target", "native", "--opt"]
+            if kizu_direct:
+                seed_lo_cmd.extend(["--backend", "llvm"])
+            seed_lo_cmd.extend(["-o", os.path.join(hello_dir, "hk-lo"), hello_src])
+            res = run_cmd(seed_lo_cmd, env=s_env_lo)
+            if res.returncode != 0:
+                raise RuntimeError(f"kizu-llvm-opt seed failed: {sanitize_text(res.stderr)}")
+            seed_lo_bytes, _ = measure_paths([seed_llvm_opt])
+            kc_llvm_opt = os.path.join(work_dir, "kc-llvm-opt")
+            b_env_lo = dict(env, KIZU_CACHE_DIR=kc_llvm_opt)
+            lo_cmd = [kizu_bin, "build", "--target", "native", "--opt"]
+            if kizu_direct:
+                lo_cmd.extend(["--backend", "llvm"])
+            lo_cmd.extend(["-o", "app-llvm-opt", "."])
+
+            def prep_klo():
+                shutil.rmtree(kc_llvm_opt, ignore_errors=True)
+                shutil.rmtree(local_cache, ignore_errors=True)
+                shutil.copytree(seed_llvm_opt, kc_llvm_opt)
+
+            cold_e, noop_e, edit_e, cache_e = measure_build_variant(
+                "kizu-llvm-opt",
+                kizu_proj,
+                lo_cmd,
+                prep_klo,
+                [kc_llvm_opt, local_cache],
+                seed_lo_bytes,
+                kizu_m0,
+                b_env_lo,
+                use_valgrind,
+                valgrind_reason,
+                True,
+                timeout=480,
+                vg_mode=vg_mode,
+            )
+            phases["cold"]["kizu-llvm-opt"] = cold_e
+            phases["noop"]["kizu-llvm-opt"] = noop_e
+            phases["edit"]["kizu-llvm-opt"] = edit_e
+            cache_out["kizu-llvm-opt"] = cache_e
 
     if use_valgrind:
         kc_chk = os.path.join(work_dir, "kc-check")
@@ -1251,7 +1268,9 @@ def cmd_collect(args):
         return 1
     kizu_version = sanitize_text(ver_res.stdout)
     help_res = run_cmd([kizu_bin], env=env)
-    kizu_direct = "--backend direct" in (help_res.stdout + help_res.stderr)
+    help_text = help_res.stdout + help_res.stderr
+    kizu_direct = "--backend direct" in help_text
+    kizu_llvm = not kizu_direct or "--backend llvm" in help_text or "--emit-llvm" in help_text
     if args.benchmarks:
         benchmarks = [b.strip() for b in args.benchmarks.split(",") if b.strip()]
         for b in benchmarks:
@@ -1268,7 +1287,8 @@ def cmd_collect(args):
     variants = []
     if kizu_direct:
         variants.append("kizu-direct")
-    variants.append("kizu-llvm")
+    if kizu_llvm:
+        variants.append("kizu-llvm")
     if with_rust:
         variants.append("rust")
     if with_c:
@@ -1302,11 +1322,34 @@ def cmd_collect(args):
             return 1
         log_progress(f"valgrind mode: {vg_mode} ({valgrind_ver})")
     has_mca = shutil.which("llvm-mca") is not None
+    tools_info = {
+        "kizu": kizu_version,
+        "rust": first_line_version(["rustc", "--version"], env=env) if with_rust else None,
+        "cargo": first_line_version(["cargo", "--version"], env=env) if with_rust else None,
+        "clang": first_line_version(["clang", "--version"], env=env) if with_c else None,
+        "zig": first_line_version(["zig", "version"], env=env) if with_zig else None,
+        "go": first_line_version(["go", "version"], env=env) if with_go else None,
+        "valgrind": valgrind_ver if use_valgrind else None,
+        "valgrind_mode": vg_mode,
+        "valgrind_enabled": use_valgrind,
+        "objdump": objdump_name,
+        "llvm_mca": has_mca and (arch == "arm64" or bool(args.mca_cpu)),
+    }
     reuse_data = None
     if args.reuse_non_kizu:
         with open(args.reuse_non_kizu, encoding="utf-8") as f:
             reuse_data = json.load(f)
+        source_meta = reuse_data.get("meta", {})
+        source_tools = source_meta.get("tools", {})
+        reuse_tool_keys = ("rust", "cargo", "clang", "zig", "go", "valgrind", "valgrind_mode", "objdump", "llvm_mca")
+        mismatched = [key for key in reuse_tool_keys if tools_info[key] != source_tools.get(key)]
+        if mismatched:
+            log_progress(f"non-Kizu tool versions differ ({', '.join(mismatched)}); measuring fresh")
+            reuse_data = None
+        else:
+            log_progress(f"non-Kizu tool versions match {source_meta.get('id')}")
     runtime_data = {}
+    stdout_sha256 = {}
     with tempfile.TemporaryDirectory(prefix="kizu-det-") as work_dir:
         bin_dir = os.path.join(work_dir, "bin")
         os.makedirs(bin_dir, exist_ok=True)
@@ -1328,6 +1371,19 @@ def cmd_collect(args):
                 build_runtime_variant(variant, bench, out_bin, kizu_bin, kizu_direct, rt_env)
                 built_bins[variant][bench] = out_bin
                 pending_jobs.append((variant, bench, out_bin))
+
+        if args.verify_stdout and kizu_direct:
+            for bench, direct_bin in built_bins["kizu-direct"].items():
+                c_bin = built_bins.get("c-O2", {}).get(bench)
+                if c_bin is None:
+                    c_bin = os.path.join(bin_dir, f"{bench}-reference")
+                    build_runtime_variant("c-O2", bench, c_bin, kizu_bin, kizu_direct, rt_env)
+                want = subprocess.check_output([c_bin], env=env, timeout=120)
+                got = subprocess.check_output([direct_bin], env=env, timeout=120)
+                if got != want:
+                    raise RuntimeError(f"stdout mismatch for {bench} (kizu-direct vs c-O2)")
+                stdout_sha256[bench] = hashlib.sha256(got).hexdigest()
+                log_progress(f"stdout byte-identical: {bench} (kizu-direct vs c-O2)")
 
         def measure_one(job):
             variant, bench, out_bin = job
@@ -1431,6 +1487,8 @@ def cmd_collect(args):
             valgrind_reason,
             reuse_compiler=reuse_data.get("compiler") if reuse_data else None,
             vg_mode=vg_mode or "callgrind",
+            kizu_llvm=kizu_llvm,
+            binary_metrics=(arch, objdump_path),
         )
     now_iso = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     kizu_commit = args.kizu_commit or parse_kizu_commit(kizu_version)
@@ -1442,19 +1500,6 @@ def cmd_collect(args):
         if platform.system() == "Linux" and arch == "x86_64"
         else f"{platform.system()} {arch} (Deterministic)"
     )
-    tools_info = {
-        "kizu": kizu_version,
-        "rust": first_line_version(["rustc", "--version"], env=env) if with_rust else None,
-        "cargo": first_line_version(["cargo", "--version"], env=env) if with_rust else None,
-        "clang": first_line_version(["clang", "--version"], env=env) if with_c else None,
-        "zig": first_line_version(["zig", "version"], env=env) if with_zig else None,
-        "go": first_line_version(["go", "version"], env=env) if with_go else None,
-        "valgrind": valgrind_ver if use_valgrind else None,
-        "valgrind_mode": vg_mode,
-        "valgrind_enabled": use_valgrind,
-        "objdump": objdump_name,
-        "llvm_mca": has_mca and (arch == "arm64" or bool(args.mca_cpu)),
-    }
     result = {
         "meta": {
             "schema_version": 2,
@@ -1477,6 +1522,15 @@ def cmd_collect(args):
         "runtime": runtime_data,
         "compiler": compiler_data,
     }
+    if reuse_data:
+        result["meta"]["reuse_non_kizu"] = {
+            "source_snapshot": source_meta.get("id"),
+            "matched_tools": {key: tools_info[key] for key in reuse_tool_keys},
+            "runtime_variants": [variant for variant in variants if variant not in built_bins],
+            "compiler_scale": args.scale if (reuse_data.get("compiler") or {}).get("scale") == args.scale else None,
+        }
+    if stdout_sha256:
+        result["meta"]["stdout_verification"] = {"reference": "c-O2", "sha256": stdout_sha256}
     encoded = json.dumps(result, indent=2, ensure_ascii=False) + "\n"
     if args.snapshot_out:
         sp = pathlib.Path(args.snapshot_out)
@@ -1666,6 +1720,7 @@ def main():
     p_col.add_argument("--kizu-source", choices=["release", "main"], default=None)
     p_col.add_argument("--platform", default=None)
     p_col.add_argument("--reuse-non-kizu", default=None)
+    p_col.add_argument("--verify-stdout", action="store_true")
     p_col.set_defaults(func=cmd_collect)
     p_cmp = sub.add_parser("compare")
     p_cmp.add_argument("baseline")

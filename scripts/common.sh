@@ -28,12 +28,20 @@ if [ -n "${KIZU_OVERRIDE_LIB_DIR:-}" ]; then
   export KIZU_LIB_DIR
 fi
 KIZU=${KIZU:-kizu}
-if [[ "$($KIZU 2>&1 || true)" == *"--backend direct"* ]]; then
+kizu_help=$("$KIZU" 2>&1 || true)
+KIZU_DIRECT=0
+KIZU_LLVM_SUPPORTED=1
+KIZU_LLVM=""
+if [[ "$kizu_help" == *"--backend direct"* ]]; then
   KIZU_DIRECT=1
-  KIZU_LLVM="--backend llvm"
+  if [[ "$kizu_help" == *"--emit-llvm"* || "$kizu_help" == *"--backend llvm"* ]]; then
+    KIZU_LLVM="--backend llvm"
+  else
+    KIZU_LLVM_SUPPORTED=0
+    VARIANTS="${VARIANTS/kizu-llvm /}"
+  fi
 else
-  KIZU_DIRECT=0
-  KIZU_LLVM=""
+  VARIANTS="${VARIANTS/kizu-direct /}"
 fi
 ONLY=${ONLY:-}
 selected() {
