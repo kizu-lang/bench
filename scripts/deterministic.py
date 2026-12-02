@@ -416,13 +416,14 @@ def detect_valgrind_mode(env=None):
     return "callgrind"
 
 
-def run_callgrind(cmd, cwd=None, env=None, trace_children=False, timeout=600, vg_mode="callgrind"):
+def run_callgrind(cmd, cwd=None, env=None, trace_children=False, timeout=600, vg_mode="callgrind", valgrind_args=()):
     if vg_mode == "cachegrind-nosim":
         tool_args = ["--tool=cachegrind", "--cache-sim=no"]
         out_flag = "--cachegrind-out-file"
     else:
         tool_args = ["--tool=callgrind", "--cache-sim=no"]
         out_flag = "--callgrind-out-file"
+    tool_args.extend(valgrind_args)
     if trace_children:
         cg_dir = tempfile.mkdtemp(prefix="cg-tree-")
         try:
@@ -1281,6 +1282,9 @@ def cmd_collect(args):
     objdump_path, objdump_name = find_objdump()
     valgrind_ver = first_line_version(["valgrind", "--version"], env=env)
     has_valgrind = valgrind_ver is not None
+    if args.cachegrind_nosim and not has_valgrind:
+        sys.stderr.write("error: --cachegrind-nosim requires Valgrind\n")
+        return 1
     if args.no_valgrind:
         use_valgrind = False
         valgrind_reason = "skipped (--no-valgrind)"
@@ -1293,6 +1297,9 @@ def cmd_collect(args):
         use_valgrind = True
         valgrind_reason = None
         vg_mode = detect_valgrind_mode(env)
+        if args.cachegrind_nosim and vg_mode != "cachegrind-nosim":
+            sys.stderr.write("error: Valgrind could not run Cachegrind with cache simulation disabled\n")
+            return 1
         log_progress(f"valgrind mode: {vg_mode} ({valgrind_ver})")
     has_mca = shutil.which("llvm-mca") is not None
     reuse_data = None
@@ -1330,7 +1337,12 @@ def cmd_collect(args):
             if use_valgrind:
                 log_progress(f"runtime {variant} {bench} {vg_mode}")
                 rt_timeout = 300 if variant == "go" else 600
-                cg_ir, cg_err = run_callgrind([out_bin], env=env, trace_children=False, timeout=rt_timeout, vg_mode=vg_mode)
+                valgrind_args = ()
+                if args.cachegrind_nosim:
+                    rt_timeout = 1200
+                    if variant == "zig-fast" and bench == "json_parse":
+                        valgrind_args = ("--aspace-minaddr=0x10000000",)
+                cg_ir, cg_err = run_callgrind([out_bin], env=env, timeout=rt_timeout, vg_mode=vg_mode, valgrind_args=valgrind_args)
                 log_progress(f"runtime {variant} {bench} ir={cg_ir} err={cg_err}")
             else:
                 cg_ir, cg_err = None, valgrind_reason
@@ -1438,6 +1450,7 @@ def cmd_collect(args):
         "zig": first_line_version(["zig", "version"], env=env) if with_zig else None,
         "go": first_line_version(["go", "version"], env=env) if with_go else None,
         "valgrind": valgrind_ver if use_valgrind else None,
+        "valgrind_mode": vg_mode,
         "valgrind_enabled": use_valgrind,
         "objdump": objdump_name,
         "llvm_mca": has_mca and (arch == "arm64" or bool(args.mca_cpu)),
@@ -1643,7 +1656,9 @@ def main():
     p_col.add_argument("--all-langs", action="store_true")
     p_col.add_argument("--full-compile", action="store_true")
     p_col.add_argument("--benchmarks", default=None)
-    p_col.add_argument("--no-valgrind", action="store_true")
+    valgrind_options = p_col.add_mutually_exclusive_group()
+    valgrind_options.add_argument("--no-valgrind", action="store_true")
+    valgrind_options.add_argument("--cachegrind-nosim", action="store_true", help="require instruction-only Cachegrind for Ir")
     p_col.add_argument("--mca-cpu", default=None)
     p_col.add_argument("--snapshot-id", default=None)
     p_col.add_argument("--kizu-label", default=None)

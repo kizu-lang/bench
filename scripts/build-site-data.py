@@ -63,6 +63,8 @@ def transform_snapshot(raw, filename):
         }
     comp_in = raw.get("compiler") or {}
     phases_in = comp_in.get("phases") or {}
+    reused_phases = comp_in.get("reused_phases") or {}
+    reuse_reasons = reused_phases.get("reasons") or {}
     phases_out = {}
     for ph in ("cold", "edit", "noop", "check"):
         p_in = phases_in.get(ph) or {}
@@ -74,6 +76,8 @@ def transform_snapshot(raw, filename):
                     "ir": p_in[k].get("ir"),
                     "reason": p_in[k].get("reason"),
                 }
+                if ph in reuse_reasons.get(k, {}):
+                    row[k]["reused_from"] = reused_phases["source_snapshot"]
         phases_out[ph] = row
     cache_in = comp_in.get("cache") or {}
     cache_out = {}
@@ -96,7 +100,7 @@ def transform_snapshot(raw, filename):
     return {
         "id": snap_id,
         "recorded_at": meta.get("recorded_at") or meta.get("timestamp_utc") or "",
-        "platform": meta.get("platform") or "Colab Linux x86_64 (Deterministic · Callgrind Ir)",
+        "platform": meta.get("platform") or "Colab Linux x86_64 (Deterministic · Valgrind Ir)",
         "kizu_label": meta.get("kizu_label") or "",
         "kizu_version": meta.get("kizu_version") or "",
         "kizu_commit": meta.get("kizu_commit") or "",
@@ -121,10 +125,10 @@ def build_data():
             with open(path, encoding="utf-8") as f:
                 raw = json.load(f)
             snapshots.append(transform_snapshot(raw, os.path.basename(path)))
-    snapshots.sort(key=lambda s: (s["id"], s["recorded_at"]))
+    snapshots.sort(key=lambda s: (s["recorded_at"] or s["id"], s["id"]))
     return {
         "schema_version": 2,
-        "platform": "Colab Linux x86_64 · Deterministic (Callgrind Ir)",
+        "platform": "Colab Linux x86_64 · Deterministic (Valgrind Ir)",
         "programs": PROGRAMS,
         "classic_programs": CLASSIC_PROGRAMS,
         "runtime_variants": RUNTIME_VARIANTS,
