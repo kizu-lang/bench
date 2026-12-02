@@ -18,8 +18,10 @@ seed() {
       KIZU_CACHE_DIR="$seeds/kc-direct" "$KIZU" build --target native --backend direct -o "$seeds/h/hk" "$seeds/h/h.kizu" > /dev/null
       KIZU_CACHE_DIR="$seeds/kc-direct-opt" "$KIZU" build --target native --opt --backend direct -o "$seeds/h/hk" "$seeds/h/h.kizu" > /dev/null
     fi
-    KIZU_CACHE_DIR="$seeds/kc-llvm" "$KIZU" build --target native $KIZU_LLVM -o "$seeds/h/hk" "$seeds/h/h.kizu" > /dev/null
-    KIZU_CACHE_DIR="$seeds/kc-llvm-opt" "$KIZU" build --target native --opt $KIZU_LLVM -o "$seeds/h/hk" "$seeds/h/h.kizu" > /dev/null
+    if [ "$KIZU_LLVM_SUPPORTED" = 1 ]; then
+      KIZU_CACHE_DIR="$seeds/kc-llvm" "$KIZU" build --target native $KIZU_LLVM -o "$seeds/h/hk" "$seeds/h/h.kizu" > /dev/null
+      KIZU_CACHE_DIR="$seeds/kc-llvm-opt" "$KIZU" build --target native --opt $KIZU_LLVM -o "$seeds/h/hk" "$seeds/h/h.kizu" > /dev/null
+    fi
   fi
   if selected go; then
     printf 'package main\nimport "fmt"\nfunc main() { fmt.Println(1) }\n' > "$seeds/h/h.go"
@@ -86,8 +88,10 @@ for m in $sizes; do
     set_of kizu-direct     "$P/kizu" "$KIZU build --target native --backend direct -o app ." "$sk_d" src/m0/m0.kizu "$seeds/kc-direct" "$P/kc" "$P/kizu/.kizu-cache"
     set_of kizu-direct-opt "$P/kizu" "$KIZU build --target native --opt --backend direct -o app ." "$sk_do" src/m0/m0.kizu "$seeds/kc-direct-opt" "$P/kc" "$P/kizu/.kizu-cache"
   fi
-  set_of kizu-llvm     "$P/kizu" "$KIZU build --target native $KIZU_LLVM -o app ." "$sk_l" src/m0/m0.kizu "$seeds/kc-llvm" "$P/kc" "$P/kizu/.kizu-cache"
-  set_of kizu-llvm-opt "$P/kizu" "$KIZU build --target native --opt $KIZU_LLVM -o app ." "$sk_lo" src/m0/m0.kizu "$seeds/kc-llvm-opt" "$P/kc" "$P/kizu/.kizu-cache"
+  if [ "$KIZU_LLVM_SUPPORTED" = 1 ]; then
+    set_of kizu-llvm     "$P/kizu" "$KIZU build --target native $KIZU_LLVM -o app ." "$sk_l" src/m0/m0.kizu "$seeds/kc-llvm" "$P/kc" "$P/kizu/.kizu-cache"
+    set_of kizu-llvm-opt "$P/kizu" "$KIZU build --target native --opt $KIZU_LLVM -o app ." "$sk_lo" src/m0/m0.kizu "$seeds/kc-llvm-opt" "$P/kc" "$P/kizu/.kizu-cache"
+  fi
   set_of rust-debug    "$P/rust" "cargo build --offline" "$sr" src/m0.rs "" "$P/rust/target"
   set_of rust-release  "$P/rust" "cargo build --release --offline" "$sr" src/m0.rs "" "$P/rust/target"
   set_of go            "$P/go" "go build -o app ." "$sg_o" m0/m0.go "$seeds/gc-opt" "$P/gc"

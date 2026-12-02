@@ -181,6 +181,7 @@ def real(rd):
         ("kizu-check", "kizu check compiler", "kizu_compiler_lines"),
         ("kizu-default-cold", "kizu build compiler(既定の backend、ゼロから)", "kizu_compiler_lines"),
         ("kizu-llvm-opt-cold", "kizu build --opt --backend llvm compiler", "kizu_compiler_lines"),
+        ("kizu-direct-opt-cold", "kizu build --opt --backend direct compiler", "kizu_compiler_lines"),
         ("go-cold", "go build cmd/compile(ゼロから)", "go_cmd_compile_lines"),
         ("go-cold-1cpu", "go build -p 1 cmd/compile, GOMAXPROCS=1", "go_cmd_compile_lines"),
     ]:
