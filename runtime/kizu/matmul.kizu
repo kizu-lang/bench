@@ -1,6 +1,6 @@
 import std::process;
 
-fn matmul(let a: [40000]f64, let b: [40000]f64, var c: [40000]f64) -> void {
+fn matmul(a: [40000]f64, b: [40000]f64, var c: [40000]f64) -> void {
     for 0..200 |i| {
         for 0..200 |j| {
             var sum = 0.0;

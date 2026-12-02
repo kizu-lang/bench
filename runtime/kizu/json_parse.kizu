@@ -174,7 +174,7 @@ fn generate(var data: []u8, records: i64) -> i64 {
     return out.size;
 }
 
-fn peek(data: []u8, let cursor: Cursor) -> u8 {
+fn peek(data: []u8, cursor: Cursor) -> u8 {
     if cursor.position == cursor.end {
         return 0;
     }

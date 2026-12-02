@@ -43,7 +43,7 @@ fn advance(var bodies: [5]Body, dt: f64) -> void {
     return;
 }
 
-fn energy(let bodies: [5]Body) -> f64 {
+fn energy(bodies: [5]Body) -> f64 {
     var e = 0.0;
     for 0..5 |i| {
         let b = bodies[i];

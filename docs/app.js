@@ -544,7 +544,7 @@
 
     let contentHtml = "";
     if (!sortedKeys.length) {
-      contentHtml = `<div class="empty-box">No Callgrind Ir runtime measurements in this snapshot.</div>`;
+      contentHtml = `<div class="empty-box">No Valgrind Ir runtime measurements in this snapshot.</div>`;
     } else if (state.rtView === "geomean") {
       const rows = sortedKeys.map((v) => {
         const entry = variants[v];
@@ -618,7 +618,7 @@
     body.innerHTML = `${contentHtml}
       <div class="quad-foot">
         <div class="quad-foot-left">
-          <span>6-bench Valgrind Ir &middot; dashed = 1.00× ${esc(baseLabel)} (baseline CPU)</span>
+          <span>${programs.length}-bench Valgrind Ir &middot; dashed = 1.00× ${esc(baseLabel)} (baseline CPU)</span>
         </div>
         <div class="quad-foot-right">${note}</div>
       </div>`;
@@ -700,8 +700,9 @@
         }
         const tipLines = [
           `<strong>${esc(compileLabel(k))} · ${esc(scale)} · ${esc(state.cpPhase)}</strong>`,
-          `Callgrind Ir: ${ir.toLocaleString()}`
+          `Valgrind Ir: ${ir.toLocaleString()}`
         ];
+        if (phaseMap[k].reused_from) tipLines.push(`Recorded in ${esc(phaseMap[k].reused_from)}`);
         if (vsRust !== null) tipLines.push(`vs ${compileLabel(rustKey)}: ${vsRust.toFixed(3)}×`);
         if (vsKizu !== null) tipLines.push(`vs ${compileLabel(kizuKey)}: ${vsKizu.toFixed(3)}×`);
         return {
@@ -1035,7 +1036,7 @@
           selectedIdx: selIdx,
           tipLabels,
           yFmt: (v) => v.toFixed(2) + "×",
-          aria: "Runtime Callgrind Ir progression"
+          aria: "Runtime Valgrind Ir progression"
         })}</div>
       </div>
       <div class="quad-foot">
@@ -1079,7 +1080,7 @@
           selectedIdx: selIdx,
           tipLabels,
           yFmt: (v) => fmtIrShort(v),
-          aria: "Compile Callgrind Ir progression"
+          aria: "Compile Valgrind Ir progression"
         })}</div>
       </div>
       <div class="quad-foot">
@@ -1239,7 +1240,7 @@
       .join("");
 
     const html = `<div class="modal-section">
-      <h3>Runtime Callgrind Ir, .text &amp; Spills (--opt / -O3 / -O2 / ReleaseFast)</h3>
+      <h3>Runtime Valgrind Ir, .text &amp; Spills (--opt / -O3 / -O2 / ReleaseFast)</h3>
       <p class="modal-note">Executed instructions (Ir) and ratio vs <code>${esc(baseLabel)}</code> (baseline CPU) across the ${programs.length} benchmarks in this snapshot.</p>
       <div class="table-scroll">
         <table class="detail-table">
@@ -1279,7 +1280,7 @@
             const ratio = e.ir && rustRef ? `${(e.ir / rustRef).toFixed(2)}×` : "—";
             return `<tr>
               <td><span class="variant-inline"><span class="bar-dot" style="background:${colorOf(k)}"></span>${esc(compileLabel(k))}</span></td>
-              <td>${irStr}</td>
+              <td>${irStr}${e.reused_from ? `<br><small>Recorded in ${esc(e.reused_from)}</small>` : ""}</td>
               <td>${e.ir ? fmtIr(e.ir) : "—"}</td>
               <td>${ratio}</td>
             </tr>`;
@@ -1297,7 +1298,7 @@
       })
       .join("");
 
-    openModal("Compile Callgrind Ir Details", `${snapLabel(snap)} · ${snap.scale}`, sections, opener);
+    openModal("Compile Valgrind Ir Details", `${snapLabel(snap)} · ${snap.scale}`, sections, opener);
   }
 
   function openCacheModal(opener) {

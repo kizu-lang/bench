@@ -340,6 +340,7 @@ def main():
                 "scripts/deterministic.py",
                 "collect",
                 "--all-langs",
+                "--cachegrind-nosim",
                 "--scale",
                 cfg["scale"],
                 "--snapshot-out",
@@ -351,7 +352,7 @@ def main():
                 "--kizu-source",
                 source,
                 "--platform",
-                "Colab Linux x86_64 (Deterministic · Callgrind Ir)",
+                "Colab Linux x86_64 (Deterministic · Cachegrind Ir)",
             ]
             if first_snap_file is not None:
                 cmd.extend(["--reuse-non-kizu", first_snap_file])

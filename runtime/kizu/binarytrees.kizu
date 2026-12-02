@@ -28,7 +28,7 @@ fn make(allocator: Allocator, depth: i64) -> mem::Error!Node {
     return Node { left: move lb, right: move rb };
 }
 
-fn check(let node: Node) -> i64 {
+fn check(node: Node) -> i64 {
     var total = 1;
     if node.left |l| {
         let lb = l.borrow();
