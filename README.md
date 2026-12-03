@@ -47,9 +47,7 @@ just site                                      # results/colab/*.json から doc
 Google Colab の使い捨て CPU VM（1 セッションで複数 ref まとめ取り対応・自動破棄）で公式スナップショットを採取する:
 
 ```sh
-just record-colab --ref v0.17.0 \
-  --reuse-non-kizu results/colab/2026-12-02-v0.16.0.json \
-  --scale m40 --rebuild-site
+just record-colab --ref v0.18.0 --scale m40 --rebuild-site
 ```
 
 `--reuse-non-kizu` を指定すると、計測ツールの版が一致した場合に既存スナップショットの Kizu 以外の行を再利用し、出典を記録します。
