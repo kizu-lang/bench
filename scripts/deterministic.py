@@ -16,9 +16,9 @@ import subprocess
 import sys
 import tempfile
 
+from benchmarks import ALL as ALL_BENCHMARKS, CLASSIC as CLASSIC_BENCHMARKS, SYSTEMS
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-CLASSIC_BENCHMARKS = ["fib", "sieve", "matmul", "collatz", "nbody", "binarytrees"]
-ALL_BENCHMARKS = CLASSIC_BENCHMARKS + ["raytrace", "json_parse", "logagg"]
 BENCH_FUNCS = {
     "fib": ("fib", "main"),
     "sieve": ("sieve", "main"),
@@ -49,6 +49,35 @@ BENCH_FUNCS = {
         "scatter_diffuse", "scatter_metal", "scatter_glass", "scatter_material", "trace_ray",
         "quantize", "hash_byte", "render",
         "main",
+    ),
+    "sobel_hist": (
+        "sobel_and_hist", "main",
+    ),
+    "quicksort_bsearch": (
+        "next_rng", "insertion_sort", "sift_down", "heap_sort", "median3", "introsort", "lower_bound",
+        "main",
+    ),
+    "sha3_keccak": (
+        "rol64", "keccak_f1600", "load_u64_le", "sha3_256_hash", "u64_hl", "main",
+    ),
+    "expr_eval": (
+        "arena_alloc", "tok_push", "node_push", "tokenize", "parse_ternary", "parse_or", "parse_and",
+        "parse_eq", "parse_cmp", "parse_add", "parse_mul", "parse_unary", "parse_primary",
+        "eval_node", "compile_and_eval", "add_node", "expr_at", "main",
+    ),
+    "lz77_codec": (
+        "next_rng", "fill_input", "hash3", "lz77_compress", "lz77_decompress", "fnv1a", "main",
+    ),
+    "bytecode_vm": (
+        "run_vm", "push_op", "main",
+    ),
+    "dijkstra_heap": (
+        "next_rng", "heap_push", "heap_pop", "run_dijkstra", "main",
+    ),
+    "hashmap_mix": (
+        "next_rng", "hash_u64", "int_table_new", "int_table_free", "int_table_rehash",
+        "int_table_put", "int_table_get", "int_table_del", "hash_bytes", "bytes_eq", "str_table_new",
+        "str_table_put", "str_table_get", "main",
     ),
 }
 ARM64_MEM_PREFIXES = ("ldr", "str", "ldp", "stp", "ldur", "stur")
@@ -242,6 +271,8 @@ def is_bench_symbol(raw_sym, bench):
     sym = raw_sym.lstrip("_")
     if not sym:
         return False
+    if sym == "start.main" and bench in SYSTEMS:
+        return True
     for prefix in RUNTIME_SYMBOL_PREFIXES:
         if sym.startswith(prefix):
             return False
@@ -251,7 +282,9 @@ def is_bench_symbol(raw_sym, bench):
     for n in names:
         if sym == f"kz_{n}":
             return True
-        if sym == f"main.{n}" or sym == f"{bench}.{n}":
+        head, *tail = n.split("_")
+        go_name = head + "".join(word.title() for word in tail)
+        if sym in (f"main.{n}", f"main.{go_name}", f"{bench}.{n}"):
             return True
         if sym.startswith("kz_") and (sym.endswith(f"_{n}") or sym.endswith(f"${n}") or sym.endswith(f"::{n}")):
             return True

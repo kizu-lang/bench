@@ -1,6 +1,6 @@
-PROGRAMS="fib sieve matmul collatz nbody binarytrees raytrace json_parse logagg"
 VARIANTS="kizu-direct kizu-llvm rust rust-native go go-nobounds zig-safe zig-fast c-O2 c-O3 c-O3native"
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+PROGRAMS=$(python3 "$ROOT/scripts/benchmarks.py")
 if [ -n "${KIZU_OVERRIDE_BIN:-}" ]; then
   if [ ! -x "$KIZU_OVERRIDE_BIN" ]; then
     echo "KIZU_OVERRIDE_BIN is not executable: $KIZU_OVERRIDE_BIN" >&2

@@ -1,0 +1,383 @@
+import std::array;
+import std::mem;
+
+error ExprError {
+    Syntax,
+    DivZero,
+}
+
+enum TokKind {
+    Int,
+    Var,
+    Plus,
+    Minus,
+    Star,
+    Slash,
+    Percent,
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+    And,
+    Or,
+    Bang,
+    Question,
+    Colon,
+    LParen,
+    RParen,
+    Eof,
+}
+
+struct Token {
+    kind: TokKind,
+    val: i64,
+}
+
+enum NodeKind {
+    Lit,
+    Var,
+    UnaryNeg,
+    UnaryNot,
+    BinAdd,
+    BinSub,
+    BinMul,
+    BinDiv,
+    BinMod,
+    BinEq,
+    BinNe,
+    BinLt,
+    BinLe,
+    BinGt,
+    BinGe,
+    BinAnd,
+    BinOr,
+    Ternary,
+}
+
+struct AstNode {
+    kind: NodeKind,
+    val: i64,
+    a: i32,
+    b: i32,
+    c: i32,
+}
+
+fn tokenize(var r: mem::Region, src: []u8, var out: array::Array<Token>) -> ExprError!void {
+    let n = mem::len(src);
+    var i: i64 = 0;
+    while i < n {
+        let ch = src[i];
+        if ch == 32 or ch == 9 or ch == 10 {
+            i = i + 1;
+            continue;
+        }
+        if ch >= 48 and ch <= 57 {
+            var v: i64 = 0;
+            while i < n and src[i] >= 48 and src[i] <= 57 {
+                v = v * 10 + cast<i64>(src[i] - 48);
+                i = i + 1;
+            }
+            out.push(var r, Token { kind: TokKind::Int, val: v });
+            continue;
+        }
+        if ch >= 97 and ch <= 104 {
+            out.push(var r, Token { kind: TokKind::Var, val: cast<i64>(ch - 97) });
+            i = i + 1;
+            continue;
+        }
+        if ch == 43 { out.push(var r, Token { kind: TokKind::Plus, val: 0 }); i = i + 1; }
+        else if ch == 45 { out.push(var r, Token { kind: TokKind::Minus, val: 0 }); i = i + 1; }
+        else if ch == 42 { out.push(var r, Token { kind: TokKind::Star, val: 0 }); i = i + 1; }
+        else if ch == 47 { out.push(var r, Token { kind: TokKind::Slash, val: 0 }); i = i + 1; }
+        else if ch == 37 { out.push(var r, Token { kind: TokKind::Percent, val: 0 }); i = i + 1; }
+        else if ch == 40 { out.push(var r, Token { kind: TokKind::LParen, val: 0 }); i = i + 1; }
+        else if ch == 41 { out.push(var r, Token { kind: TokKind::RParen, val: 0 }); i = i + 1; }
+        else if ch == 63 { out.push(var r, Token { kind: TokKind::Question, val: 0 }); i = i + 1; }
+        else if ch == 58 { out.push(var r, Token { kind: TokKind::Colon, val: 0 }); i = i + 1; }
+        else if ch == 61 and i + 1 < n and src[i + 1] == 61 {
+            out.push(var r, Token { kind: TokKind::Eq, val: 0 }); i = i + 2;
+        } else if ch == 33 {
+            if i + 1 < n and src[i + 1] == 61 {
+                out.push(var r, Token { kind: TokKind::Ne, val: 0 }); i = i + 2;
+            } else {
+                out.push(var r, Token { kind: TokKind::Bang, val: 0 }); i = i + 1;
+            }
+        } else if ch == 60 {
+            if i + 1 < n and src[i + 1] == 61 {
+                out.push(var r, Token { kind: TokKind::Le, val: 0 }); i = i + 2;
+            } else {
+                out.push(var r, Token { kind: TokKind::Lt, val: 0 }); i = i + 1;
+            }
+        } else if ch == 62 {
+            if i + 1 < n and src[i + 1] == 61 {
+                out.push(var r, Token { kind: TokKind::Ge, val: 0 }); i = i + 2;
+            } else {
+                out.push(var r, Token { kind: TokKind::Gt, val: 0 }); i = i + 1;
+            }
+        } else if ch == 38 and i + 1 < n and src[i + 1] == 38 {
+            out.push(var r, Token { kind: TokKind::And, val: 0 }); i = i + 2;
+        } else if ch == 124 and i + 1 < n and src[i + 1] == 124 {
+            out.push(var r, Token { kind: TokKind::Or, val: 0 }); i = i + 2;
+        } else {
+            return ExprError::Syntax;
+        }
+    }
+    out.push(var r, Token { kind: TokKind::Eof, val: 0 });
+    return;
+}
+
+struct Parser {
+    pos: i64,
+}
+
+fn add_node(var r: mem::Region, var nodes: array::Array<AstNode>, node: AstNode) -> i32 {
+    let idx = cast<i32>(nodes.len());
+    nodes.push(var r, node);
+    return idx;
+}
+
+fn parse_ternary(var r: mem::Region, toks: []Token, var p: Parser, var nodes: array::Array<AstNode>) -> ExprError!i32 {
+    let cond = try parse_or(var r, toks, var p, var nodes);
+    if toks[p.pos].kind == TokKind::Question {
+        p.pos = p.pos + 1;
+        let tv = try parse_ternary(var r, toks, var p, var nodes);
+        if toks[p.pos].kind != TokKind::Colon {
+            return ExprError::Syntax;
+        }
+        p.pos = p.pos + 1;
+        let fv = try parse_ternary(var r, toks, var p, var nodes);
+        return add_node(var r, var nodes, AstNode { kind: NodeKind::Ternary, val: 0, a: cond, b: tv, c: fv });
+    }
+    return cond;
+}
+
+fn parse_or(var r: mem::Region, toks: []Token, var p: Parser, var nodes: array::Array<AstNode>) -> ExprError!i32 {
+    var left = try parse_and(var r, toks, var p, var nodes);
+    while toks[p.pos].kind == TokKind::Or {
+        p.pos = p.pos + 1;
+        let right = try parse_and(var r, toks, var p, var nodes);
+        left = add_node(var r, var nodes, AstNode { kind: NodeKind::BinOr, val: 0, a: left, b: right, c: 0 });
+    }
+    return left;
+}
+
+fn parse_and(var r: mem::Region, toks: []Token, var p: Parser, var nodes: array::Array<AstNode>) -> ExprError!i32 {
+    var left = try parse_eq(var r, toks, var p, var nodes);
+    while toks[p.pos].kind == TokKind::And {
+        p.pos = p.pos + 1;
+        let right = try parse_eq(var r, toks, var p, var nodes);
+        left = add_node(var r, var nodes, AstNode { kind: NodeKind::BinAnd, val: 0, a: left, b: right, c: 0 });
+    }
+    return left;
+}
+
+fn parse_eq(var r: mem::Region, toks: []Token, var p: Parser, var nodes: array::Array<AstNode>) -> ExprError!i32 {
+    var left = try parse_cmp(var r, toks, var p, var nodes);
+    while toks[p.pos].kind == TokKind::Eq or toks[p.pos].kind == TokKind::Ne {
+        let k = toks[p.pos].kind;
+        p.pos = p.pos + 1;
+        let right = try parse_cmp(var r, toks, var p, var nodes);
+        let nk = if k == TokKind::Eq { NodeKind::BinEq } else { NodeKind::BinNe };
+        left = add_node(var r, var nodes, AstNode { kind: nk, val: 0, a: left, b: right, c: 0 });
+    }
+    return left;
+}
+
+fn parse_cmp(var r: mem::Region, toks: []Token, var p: Parser, var nodes: array::Array<AstNode>) -> ExprError!i32 {
+    var left = try parse_add(var r, toks, var p, var nodes);
+    while true {
+        let k = toks[p.pos].kind;
+        if k == TokKind::Lt or k == TokKind::Le or k == TokKind::Gt or k == TokKind::Ge {
+            p.pos = p.pos + 1;
+            let right = try parse_add(var r, toks, var p, var nodes);
+            let nk = match k {
+                Lt => NodeKind::BinLt,
+                Le => NodeKind::BinLe,
+                Gt => NodeKind::BinGt,
+                _ => NodeKind::BinGe,
+            };
+            left = add_node(var r, var nodes, AstNode { kind: nk, val: 0, a: left, b: right, c: 0 });
+        } else {
+            break;
+        }
+    }
+    return left;
+}
+
+fn parse_add(var r: mem::Region, toks: []Token, var p: Parser, var nodes: array::Array<AstNode>) -> ExprError!i32 {
+    var left = try parse_mul(var r, toks, var p, var nodes);
+    while toks[p.pos].kind == TokKind::Plus or toks[p.pos].kind == TokKind::Minus {
+        let k = toks[p.pos].kind;
+        p.pos = p.pos + 1;
+        let right = try parse_mul(var r, toks, var p, var nodes);
+        let nk = if k == TokKind::Plus { NodeKind::BinAdd } else { NodeKind::BinSub };
+        left = add_node(var r, var nodes, AstNode { kind: nk, val: 0, a: left, b: right, c: 0 });
+    }
+    return left;
+}
+
+fn parse_mul(var r: mem::Region, toks: []Token, var p: Parser, var nodes: array::Array<AstNode>) -> ExprError!i32 {
+    var left = try parse_unary(var r, toks, var p, var nodes);
+    while toks[p.pos].kind == TokKind::Star or toks[p.pos].kind == TokKind::Slash or toks[p.pos].kind == TokKind::Percent {
+        let k = toks[p.pos].kind;
+        p.pos = p.pos + 1;
+        let right = try parse_unary(var r, toks, var p, var nodes);
+        let nk = match k {
+            Star => NodeKind::BinMul,
+            Slash => NodeKind::BinDiv,
+            _ => NodeKind::BinMod,
+        };
+        left = add_node(var r, var nodes, AstNode { kind: nk, val: 0, a: left, b: right, c: 0 });
+    }
+    return left;
+}
+
+fn parse_unary(var r: mem::Region, toks: []Token, var p: Parser, var nodes: array::Array<AstNode>) -> ExprError!i32 {
+    let k = toks[p.pos].kind;
+    if k == TokKind::Minus {
+        p.pos = p.pos + 1;
+        let sub = try parse_unary(var r, toks, var p, var nodes);
+        return add_node(var r, var nodes, AstNode { kind: NodeKind::UnaryNeg, val: 0, a: sub, b: 0, c: 0 });
+    }
+    if k == TokKind::Bang {
+        p.pos = p.pos + 1;
+        let sub = try parse_unary(var r, toks, var p, var nodes);
+        return add_node(var r, var nodes, AstNode { kind: NodeKind::UnaryNot, val: 0, a: sub, b: 0, c: 0 });
+    }
+    return try parse_primary(var r, toks, var p, var nodes);
+}
+
+fn parse_primary(var r: mem::Region, toks: []Token, var p: Parser, var nodes: array::Array<AstNode>) -> ExprError!i32 {
+    let tok = toks[p.pos];
+    if tok.kind == TokKind::Int {
+        p.pos = p.pos + 1;
+        return add_node(var r, var nodes, AstNode { kind: NodeKind::Lit, val: tok.val, a: 0, b: 0, c: 0 });
+    }
+    if tok.kind == TokKind::Var {
+        p.pos = p.pos + 1;
+        return add_node(var r, var nodes, AstNode { kind: NodeKind::Var, val: tok.val, a: 0, b: 0, c: 0 });
+    }
+    if tok.kind == TokKind::LParen {
+        p.pos = p.pos + 1;
+        let inner = try parse_ternary(var r, toks, var p, var nodes);
+        if toks[p.pos].kind != TokKind::RParen {
+            return ExprError::Syntax;
+        }
+        p.pos = p.pos + 1;
+        return inner;
+    }
+    return ExprError::Syntax;
+}
+
+fn eval_node(nodes: []AstNode, idx: i32, vars: []i64) -> ExprError!i64 {
+    let node = nodes[cast<i64>(idx)];
+    return match node.kind {
+        Lit => node.val,
+        Var => vars[node.val],
+        UnaryNeg => -(try eval_node(nodes, node.a, vars)),
+        UnaryNot => if (try eval_node(nodes, node.a, vars)) == 0 { 1 } else { 0 },
+        BinAdd => (try eval_node(nodes, node.a, vars)) + (try eval_node(nodes, node.b, vars)),
+        BinSub => (try eval_node(nodes, node.a, vars)) - (try eval_node(nodes, node.b, vars)),
+        BinMul => (try eval_node(nodes, node.a, vars)) * (try eval_node(nodes, node.b, vars)),
+        BinDiv => {
+            let lv = try eval_node(nodes, node.a, vars);
+            let rv = try eval_node(nodes, node.b, vars);
+            if rv == 0 {
+                return ExprError::DivZero;
+            }
+            lv / rv
+        },
+        BinMod => {
+            let lv = try eval_node(nodes, node.a, vars);
+            let rv = try eval_node(nodes, node.b, vars);
+            if rv == 0 {
+                return ExprError::DivZero;
+            }
+            lv % rv
+        },
+        BinEq => if (try eval_node(nodes, node.a, vars)) == (try eval_node(nodes, node.b, vars)) { 1 } else { 0 },
+        BinNe => if (try eval_node(nodes, node.a, vars)) != (try eval_node(nodes, node.b, vars)) { 1 } else { 0 },
+        BinLt => if (try eval_node(nodes, node.a, vars)) < (try eval_node(nodes, node.b, vars)) { 1 } else { 0 },
+        BinLe => if (try eval_node(nodes, node.a, vars)) <= (try eval_node(nodes, node.b, vars)) { 1 } else { 0 },
+        BinGt => if (try eval_node(nodes, node.a, vars)) > (try eval_node(nodes, node.b, vars)) { 1 } else { 0 },
+        BinGe => if (try eval_node(nodes, node.a, vars)) >= (try eval_node(nodes, node.b, vars)) { 1 } else { 0 },
+        BinAnd => {
+            let lv = try eval_node(nodes, node.a, vars);
+            if lv == 0 { 0 } else if (try eval_node(nodes, node.b, vars)) != 0 { 1 } else { 0 }
+        },
+        BinOr => {
+            let lv = try eval_node(nodes, node.a, vars);
+            if lv != 0 { 1 } else if (try eval_node(nodes, node.b, vars)) != 0 { 1 } else { 0 }
+        },
+        Ternary => {
+            let cv = try eval_node(nodes, node.a, vars);
+            if cv != 0 { try eval_node(nodes, node.b, vars) } else { try eval_node(nodes, node.c, vars) }
+        },
+    };
+}
+
+fn compile_and_eval(var scratch: mem::Region, src: []u8, vars: []i64) -> ExprError!i64 {
+    var toks = array::with_capacity<Token>(var scratch, 128);
+    try tokenize(var scratch, src, var toks);
+    var nodes = array::with_capacity<AstNode>(var scratch, 128);
+    var parser = Parser { pos: 0 };
+    let toks_v = toks.as_slice();
+    let root = try parse_ternary(var scratch, toks_v, var parser, var nodes);
+    if toks_v[parser.pos].kind != TokKind::Eof {
+        return ExprError::Syntax;
+    }
+    let nodes_v = nodes.as_slice();
+    return try eval_node(nodes_v, root, vars);
+}
+
+fn expr_at(ei: i64) -> []u8 {
+    if ei == 0 { return "(a + b * 3 - c) * (d + 7) / (e + 1) + (f % 17) - g + h * 2"; }
+    if ei == 1 { return "((a < b) && (c >= d)) ? (a * c + b * d - e) : ((f + g) * h / (a + 3))"; }
+    if ei == 2 { return "!(a == b) || (c != d && e < f) ? (g * 11 - h * 5 + (a + b) * 3) : (d - c)"; }
+    if ei == 3 { return "((a * b + c * d) % 97) * ((e + f + g + h) / 3) - (-a + -b) * 2"; }
+    if ei == 4 { return "(a + (b * (c - (d + (e * (f - g)))))) + h * (a + 1)"; }
+    if ei == 5 { return "a > 5 ? (b > 3 ? a * b + c : b * c - d) : (e <= f ? g + h * 2 : h - g)"; }
+    if ei == 6 { return "((a + 17) * (b + 23) - (c + 31) * (d + 37)) / ((e % 7) + 1) + f * g"; }
+    if ei == 7 { return "(a == 0 || b == 0) ? 42 : ((c * d + e * f) / (g + h + 1) + a % 13)"; }
+    if ei == 8 { return "((a + b) * (c + d) + (e + f) * (g + h)) - ((a - c) * (b - d))"; }
+    if ei == 9 { return "-(a + b * 2) + -(c - d * 3) + (e * f) % (g + 5) + (h > 4 ? 100 : 200)"; }
+    if ei == 10 { return "(a * 3 + b * 5 + c * 7 + d * 11) / (e - e) + f"; }
+    if ei == 11 { return "((a + b) * c + d"; }
+    if ei == 12 { return "(a <= b && b <= c) || (d >= e && e >= f) ? (a + b + c + d + e + f + g + h) : (a * 2 - h)"; }
+    if ei == 13 { return "(((a + 1) * (b + 2)) / (c + 3) + ((d + 4) * (e + 5)) / (f + 6)) * (g - h + 9)"; }
+    if ei == 14 { return "a + b - c + d - e + f - g + h + (a * b - c * d + e * f - g * h)"; }
+    return "(a % 5 == 0) ? (b * c + d) : ((b % 3 == 1) ? (e * f - g) : (h * a + b - c))";
+}
+
+fn main() -> void {
+    let rounds: i64 = 18000;
+    region outer(mem::page_backing()) {
+        var vars_arr = array::with_capacity<i64>(var outer, 8);
+        for 0..8 |_| {
+            vars_arr.push(var outer, 0);
+        }
+        let vars = vars_arr.as_mut_slice();
+        var acc: i64 = 0;
+        var err_cnt: i64 = 0;
+        for 0..rounds |round| {
+            for 0..8 |k| {
+                vars[k] = ((round + 1) * (k + 3) * 17 + k * 7) % 101 + 1;
+            }
+            region scratch(outer) {
+                for 0..16 |ei| {
+                    if compile_and_eval(var scratch, expr_at(ei), vars) |res| {
+                        acc = acc ^ (res + round * 31 + ei);
+                    } else |e| {
+                        let _ = e;
+                        err_cnt = err_cnt + 1;
+                    }
+                }
+            }
+        }
+        print(acc);
+        print(err_cnt);
+    }
+    return;
+}

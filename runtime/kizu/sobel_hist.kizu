@@ -1,0 +1,102 @@
+import std::array;
+import std::math;
+import std::mem;
+import std::string;
+
+fn sobel_and_hist(
+    src: []u8,
+    var dst: []u8,
+    var hist: []u64,
+    w: i64,
+    h: i64
+) -> void {
+    for 0..256 |i| {
+        hist[i] = 0;
+    }
+    for 0..w |x| {
+        dst[x] = 0;
+        dst[(h - 1) * w + x] = 0;
+    }
+    var y: i64 = 1;
+    while y < h - 1 {
+        let row_up = (y - 1) * w;
+        let row_mid = y * w;
+        let row_dn = (y + 1) * w;
+        dst[row_mid] = 0;
+        dst[row_mid + w - 1] = 0;
+        var x: i64 = 1;
+        while x < w - 1 {
+            let p00 = cast<i32>(src[row_up + x - 1]);
+            let p01 = cast<i32>(src[row_up + x]);
+            let p02 = cast<i32>(src[row_up + x + 1]);
+            let p10 = cast<i32>(src[row_mid + x - 1]);
+            let p12 = cast<i32>(src[row_mid + x + 1]);
+            let p20 = cast<i32>(src[row_dn + x - 1]);
+            let p21 = cast<i32>(src[row_dn + x]);
+            let p22 = cast<i32>(src[row_dn + x + 1]);
+
+            let gx = -p00 + p02 - 2 * p10 + 2 * p12 - p20 + p22;
+            let gy = -p00 - 2 * p01 - p02 + p20 + 2 * p21 + p22;
+            let sq = cast<f64>(gx * gx + gy * gy);
+            var mag = cast<i32>(math::sqrt<f64>(sq));
+            if mag > 255 {
+                mag = 255;
+            }
+            let out_b = cast<u8>(mag);
+            dst[row_mid + x] = out_b;
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+    let total = w * h;
+    for 0..total |i| {
+        let b = cast<i64>(dst[i]);
+        hist[b] = hist[b] + 1;
+    }
+    return;
+}
+
+fn main() -> void {
+    let w: i64 = 1024;
+    let h: i64 = 1024;
+    let total: i64 = w * h;
+    let iters: i64 = 40;
+    region r(mem::page_backing()) {
+        var a_arr = string::new(var r);
+        a_arr.reserve(var r, total);
+        var b_arr = string::new(var r);
+        b_arr.reserve(var r, total);
+        var hist_arr = array::with_capacity<u64>(var r, 256);
+        var rng: u64 = (cast<u64>(0xA0761D64) << 32) | 0x78BD642F;
+        for 0..total |i| {
+            rng = rng ^ (rng << 13);
+            rng = rng ^ (rng >> 7);
+            rng = rng ^ (rng << 17);
+            let px = cast<u8>(((i * 7 + (i / w) * 13) + cast<i64>(rng & 31)) & 255);
+            a_arr.append_byte(var r, px);
+            b_arr.append_byte(var r, 0);
+        }
+        for 0..256 |_| {
+            hist_arr.push(var r, 0);
+        }
+        let a = a_arr.as_mut_bytes();
+        let b = b_arr.as_mut_bytes();
+        let hist = hist_arr.as_mut_slice();
+
+        var acc: u64 = 0;
+        for 0..iters |it| {
+            if (it & 1) == 0 {
+                sobel_and_hist(a, var b, var hist, w, h);
+                a[it * 997 % total] = a[it * 997 % total] ^ cast<u8>(it + 1);
+            } else {
+                sobel_and_hist(b, var a, var hist, w, h);
+                b[it * 997 % total] = b[it * 997 % total] ^ cast<u8>(it + 1);
+            }
+            for 0..256 |bi| {
+                acc = (acc * 131 + hist[bi] + cast<u64>(bi)) ^ (hist[bi] << 7);
+            }
+        }
+        print(acc);
+    }
+    return;
+}

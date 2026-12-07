@@ -1,0 +1,240 @@
+import std::array;
+import std::mem;
+import std::string;
+
+fn next_rng(var state: u64) -> u64 {
+    var x = state;
+    x = x ^ (x << 13);
+    x = x ^ (x >> 7);
+    x = x ^ (x << 17);
+    state = x;
+    return x;
+}
+
+fn fill_input(var buf: []u8, seed: u64) -> void {
+    let n = mem::len(buf);
+    let dict = "GET /api/v2/records?status=active&limit=100 HTTP/1.1; Host: service.internal; Content-Type: application/json; {id:123456,user:alice_smith,role:admin,score:98765,tags:[systems,compiler,perf,memory],ok:true}; ";
+    let dlen = mem::len(dict);
+    var rng = seed;
+    var i: i64 = 0;
+    while i < n {
+        let r = next_rng(var rng);
+        let choice = r & 7;
+        if choice < 5 {
+            let off = cast<i64>((r >> 3) % cast<u64>(dlen));
+            var run = cast<i64>(((r >> 16) & 31) + 8);
+            var j: i64 = 0;
+            while j < run and i < n {
+                buf[i] = dict[(off + j) % dlen];
+                i = i + 1;
+                j = j + 1;
+            }
+        } else if choice < 7 and i >= 256 {
+            let dist = cast<i64>(((r >> 3) & 4095) + 1);
+            let actual_dist = if dist > i { i } else { dist };
+            var run = cast<i64>(((r >> 20) & 63) + 6);
+            var j: i64 = 0;
+            while j < run and i < n {
+                buf[i] = buf[i - actual_dist];
+                i = i + 1;
+                j = j + 1;
+            }
+        } else {
+            buf[i] = cast<u8>(32 + ((r >> 8) % 95));
+            i = i + 1;
+        }
+    }
+    return;
+}
+
+fn hash3(b0: u8, b1: u8, b2: u8) -> i64 {
+    let v = (cast<u32>(b0) << 16) | (cast<u32>(b1) << 8) | cast<u32>(b2);
+    return cast<i64>(((v * cast<u32>(2654435761)) >> 20) & 4095);
+}
+
+fn lz77_compress(
+    src: []u8,
+    var dst: []u8,
+    var head: []i32,
+    var prev: []i32
+) -> i64 {
+    let n = mem::len(src);
+    for 0..4096 |i| {
+        head[i] = -1;
+    }
+    for 0..32768 |i| {
+        prev[i] = -1;
+    }
+    var pos: i64 = 0;
+    var out_pos: i64 = 0;
+    while pos < n {
+        let flag_pos = out_pos;
+        out_pos = out_pos + 1;
+        var flags: u8 = 0;
+        var bit: i64 = 0;
+        while bit < 8 and pos < n {
+            var best_len: i64 = 0;
+            var best_dist: i64 = 0;
+            if pos + 3 <= n {
+                let h = hash3(src[pos], src[pos + 1], src[pos + 2]);
+                var cand = cast<i64>(head[h]);
+                prev[pos & 32767] = head[h];
+                head[h] = cast<i32>(pos);
+                var chain: i64 = 0;
+                var max_len = n - pos;
+                if max_len > 258 {
+                    max_len = 258;
+                }
+                while cand >= 0 and chain < 16 {
+                    let dist = pos - cand;
+                    if dist <= 0 or dist > 32768 {
+                        break;
+                    }
+                    if src[cand + best_len] == src[pos + best_len] {
+                        var mlen: i64 = 0;
+                        while mlen < max_len and src[cand + mlen] == src[pos + mlen] {
+                            mlen = mlen + 1;
+                        }
+                        if mlen >= 3 and mlen > best_len {
+                            best_len = mlen;
+                            best_dist = dist;
+                            if best_len == max_len {
+                                break;
+                            }
+                        }
+                    }
+                    let next_cand = cast<i64>(prev[cand & 32767]);
+                    if next_cand >= cand {
+                        break;
+                    }
+                    cand = next_cand;
+                    chain = chain + 1;
+                }
+            }
+            if best_len >= 3 {
+                flags = flags | (cast<u8>(1) << cast<u8>(bit));
+                dst[out_pos] = cast<u8>(best_len - 3);
+                let d = best_dist - 1;
+                dst[out_pos + 1] = cast<u8>(d & 255);
+                dst[out_pos + 2] = cast<u8>((d >> 8) & 255);
+                out_pos = out_pos + 3;
+                var step: i64 = 1;
+                while step < best_len {
+                    let p = pos + step;
+                    if p + 3 <= n {
+                        let h2 = hash3(src[p], src[p + 1], src[p + 2]);
+                        prev[p & 32767] = head[h2];
+                        head[h2] = cast<i32>(p);
+                    }
+                    step = step + 1;
+                }
+                pos = pos + best_len;
+            } else {
+                dst[out_pos] = src[pos];
+                out_pos = out_pos + 1;
+                pos = pos + 1;
+            }
+            bit = bit + 1;
+        }
+        dst[flag_pos] = flags;
+    }
+    return out_pos;
+}
+
+fn lz77_decompress(src: []u8, src_len: i64, var dst: []u8, expected_len: i64) -> i64 {
+    var in_pos: i64 = 0;
+    var out_pos: i64 = 0;
+    while in_pos < src_len and out_pos < expected_len {
+        let flags = src[in_pos];
+        in_pos = in_pos + 1;
+        var bit: i64 = 0;
+        while bit < 8 and in_pos < src_len and out_pos < expected_len {
+            if ((flags >> cast<u8>(bit)) & 1) != 0 {
+                let mlen = cast<i64>(src[in_pos]) + 3;
+                let dist = (cast<i64>(src[in_pos + 1]) | (cast<i64>(src[in_pos + 2]) << 8)) + 1;
+                in_pos = in_pos + 3;
+                var copy_src = out_pos - dist;
+                var j: i64 = 0;
+                while j < mlen {
+                    dst[out_pos] = dst[copy_src + j];
+                    out_pos = out_pos + 1;
+                    j = j + 1;
+                }
+            } else {
+                dst[out_pos] = src[in_pos];
+                in_pos = in_pos + 1;
+                out_pos = out_pos + 1;
+            }
+            bit = bit + 1;
+        }
+    }
+    return out_pos;
+}
+
+fn fnv1a(buf: []u8, n: i64) -> u64 {
+    var h: u64 = (cast<u64>(0xCBF29CE4) << 32) | 0x84222325;
+    for 0..n |i| {
+        h = h ^ cast<u64>(buf[i]);
+        h = h * 1099511628211;
+    }
+    return h;
+}
+
+fn main() -> void {
+    let n: i64 = 2 * 1024 * 1024;
+    let rounds: i64 = 8;
+    region r(mem::page_backing()) {
+        var src_arr = string::new(var r);
+        src_arr.reserve(var r, n);
+        var comp_arr = string::new(var r);
+        comp_arr.reserve(var r, n + (n / 4) + 64);
+        var dec_arr = string::new(var r);
+        dec_arr.reserve(var r, n);
+        var head_arr = array::with_capacity<i32>(var r, 4096);
+        var prev_arr = array::with_capacity<i32>(var r, 32768);
+        for 0..n |_| {
+            src_arr.append_byte(var r, 0);
+            dec_arr.append_byte(var r, 0);
+        }
+        for 0..(n + (n / 4) + 64) |_| {
+            comp_arr.append_byte(var r, 0);
+        }
+        for 0..4096 |_| {
+            head_arr.push(var r, -1);
+        }
+        for 0..32768 |_| {
+            prev_arr.push(var r, -1);
+        }
+        let src = src_arr.as_mut_bytes();
+        let comp = comp_arr.as_mut_bytes();
+        let dec = dec_arr.as_mut_bytes();
+        let head = head_arr.as_mut_slice();
+        let prev = prev_arr.as_mut_slice();
+
+        let c_seed_base: u64 = (cast<u64>(0x9E3779B9) << 32) | 0x7F4A7C15;
+        let c_seed_mul: u64 = (cast<u64>(0xBF58476D) << 32) | 0x1CE4E5B9;
+        var total_comp: i64 = 0;
+        var checksum: u64 = 0;
+        var mismatch: i64 = 0;
+        for 0..rounds |round| {
+            fill_input(var src, c_seed_base ^ (cast<u64>(round + 1) * c_seed_mul));
+            let clen = lz77_compress(src, var comp, var head, var prev);
+            let dlen = lz77_decompress(comp, clen, var dec, n);
+            if dlen != n {
+                mismatch = mismatch + 1;
+            }
+            for 0..n |i| {
+                if src[i] != dec[i] {
+                    mismatch = mismatch + 1;
+                    break;
+                }
+            }
+            total_comp = total_comp + clen;
+            checksum = checksum ^ fnv1a(comp, clen) ^ fnv1a(dec, dlen);
+        }
+        print(total_comp);
+        print(mismatch);
+        print(checksum);
+    }
+    return;
+}

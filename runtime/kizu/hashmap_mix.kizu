@@ -1,0 +1,328 @@
+import std::array;
+import std::mem;
+import std::string;
+
+fn next_rng(var state: u64) -> u64 {
+    var x = state;
+    x = x ^ (x << 13);
+    x = x ^ (x >> 7);
+    x = x ^ (x << 17);
+    state = x;
+    return x;
+}
+
+fn hash_u64(k: u64) -> u64 {
+    let m1: u64 = (cast<u64>(0xBF58476D) << 32) | 0x1CE4E5B9;
+    let m2: u64 = (cast<u64>(0x94D049BB) << 32) | 0x133111EB;
+    var x = k;
+    x = (x ^ (x >> 30)) * m1;
+    x = (x ^ (x >> 27)) * m2;
+    return x ^ (x >> 31);
+}
+
+struct IntTable {
+    keys: array::Array<u64>,
+    vals: array::Array<u64>,
+    states: string::String,
+    cap: i64,
+    len: i64,
+    tombstones: i64,
+}
+
+fn int_table_new(var r: mem::Region, cap: i64) -> IntTable {
+    var keys = array::with_capacity<u64>(var r, cap);
+    var vals = array::with_capacity<u64>(var r, cap);
+    var states = string::new(var r);
+    states.reserve(var r, cap);
+    for 0..cap |_| {
+        keys.push(var r, 0);
+        vals.push(var r, 0);
+        states.append_byte(var r, 0);
+    }
+    return IntTable {
+        keys: move keys,
+        vals: move vals,
+        states: move states,
+        cap: cap,
+        len: 0,
+        tombstones: 0,
+    };
+}
+
+fn int_table_rehash(var r: mem::Region, var t: IntTable, new_cap: i64) -> void {
+    var nt = int_table_new(var r, new_cap);
+    {
+        let old_keys = t.keys.as_slice();
+        let old_vals = t.vals.as_slice();
+        let old_st = t.states.as_bytes();
+        let nk = nt.keys.as_mut_slice();
+        let nv = nt.vals.as_mut_slice();
+        let ns = nt.states.as_mut_bytes();
+        let mask = cast<u64>(new_cap - 1);
+        for 0..t.cap |i| {
+            if old_st[i] == 1 {
+                let k = old_keys[i];
+                var idx = cast<i64>(hash_u64(k) & mask);
+                while ns[idx] == 1 {
+                    idx = (idx + 1) & (new_cap - 1);
+                }
+                nk[idx] = k;
+                nv[idx] = old_vals[i];
+                ns[idx] = 1;
+                nt.len = nt.len + 1;
+            }
+        }
+    }
+    t = move nt;
+    return;
+}
+
+fn int_table_put(var r: mem::Region, var t: IntTable, key: u64, val: u64) -> void {
+    if (t.len + t.tombstones + 1) * 10 >= t.cap * 7 {
+        let next_cap = if t.len * 10 >= t.cap * 5 { t.cap * 2 } else { t.cap };
+        int_table_rehash(var r, var t, next_cap);
+    }
+    let keys = t.keys.as_mut_slice();
+    let vals = t.vals.as_mut_slice();
+    let st = t.states.as_mut_bytes();
+    let mask = t.cap - 1;
+    var idx = cast<i64>(hash_u64(key) & cast<u64>(mask));
+    var first_tomb: i64 = -1;
+    while true {
+        let s = st[idx];
+        if s == 0 {
+            let dst = if first_tomb >= 0 { first_tomb } else { idx };
+            if first_tomb >= 0 {
+                t.tombstones = t.tombstones - 1;
+            }
+            keys[dst] = key;
+            vals[dst] = val;
+            st[dst] = 1;
+            t.len = t.len + 1;
+            return;
+        }
+        if s == 1 and keys[idx] == key {
+            vals[idx] = val;
+            return;
+        }
+        if s == 2 and first_tomb < 0 {
+            first_tomb = idx;
+        }
+        idx = (idx + 1) & mask;
+    }
+    return;
+}
+
+fn int_table_get(t: IntTable, key: u64) -> u64 {
+    let keys = t.keys.as_slice();
+    let vals = t.vals.as_slice();
+    let st = t.states.as_bytes();
+    let mask = t.cap - 1;
+    var idx = cast<i64>(hash_u64(key) & cast<u64>(mask));
+    while true {
+        let s = st[idx];
+        if s == 0 {
+            return 0;
+        }
+        if s == 1 and keys[idx] == key {
+            return vals[idx];
+        }
+        idx = (idx + 1) & mask;
+    }
+    return 0;
+}
+
+fn int_table_del(var t: IntTable, key: u64) -> bool {
+    let keys = t.keys.as_slice();
+    let st = t.states.as_mut_bytes();
+    let mask = t.cap - 1;
+    var idx = cast<i64>(hash_u64(key) & cast<u64>(mask));
+    while true {
+        let s = st[idx];
+        if s == 0 {
+            return false;
+        }
+        if s == 1 and keys[idx] == key {
+            st[idx] = 2;
+            t.len = t.len - 1;
+            t.tombstones = t.tombstones + 1;
+            return true;
+        }
+        idx = (idx + 1) & mask;
+    }
+    return false;
+}
+
+fn hash_bytes(pool: []u8, off: i32, len: i32) -> u64 {
+    var h: u64 = (cast<u64>(0xCBF29CE4) << 32) | 0x84222325;
+    let base = cast<i64>(off);
+    let n = cast<i64>(len);
+    for 0..n |i| {
+        h = (h ^ cast<u64>(pool[base + i])) * 1099511628211;
+    }
+    return h;
+}
+
+fn bytes_eq(pool: []u8, off1: i32, len1: i32, off2: i32, len2: i32) -> bool {
+    if len1 != len2 {
+        return false;
+    }
+    let b1 = cast<i64>(off1);
+    let b2 = cast<i64>(off2);
+    let n = cast<i64>(len1);
+    for 0..n |i| {
+        if pool[b1 + i] != pool[b2 + i] {
+            return false;
+        }
+    }
+    return true;
+}
+
+struct StrTable {
+    offs: array::Array<i32>,
+    lens: array::Array<i32>,
+    hashes: array::Array<u64>,
+    vals: array::Array<u64>,
+    states: string::String,
+    cap: i64,
+    len: i64,
+}
+
+fn str_table_new(var r: mem::Region, cap: i64) -> StrTable {
+    var offs = array::with_capacity<i32>(var r, cap);
+    var lens = array::with_capacity<i32>(var r, cap);
+    var hashes = array::with_capacity<u64>(var r, cap);
+    var vals = array::with_capacity<u64>(var r, cap);
+    var states = string::new(var r);
+    states.reserve(var r, cap);
+    for 0..cap |_| {
+        offs.push(var r, 0);
+        lens.push(var r, 0);
+        hashes.push(var r, 0);
+        vals.push(var r, 0);
+        states.append_byte(var r, 0);
+    }
+    return StrTable {
+        offs: move offs,
+        lens: move lens,
+        hashes: move hashes,
+        vals: move vals,
+        states: move states,
+        cap: cap,
+        len: 0,
+    };
+}
+
+fn str_table_put(var t: StrTable, pool: []u8, off: i32, len: i32, val: u64) -> void {
+    let h = hash_bytes(pool, off, len);
+    let offs = t.offs.as_mut_slice();
+    let lens = t.lens.as_mut_slice();
+    let hashes = t.hashes.as_mut_slice();
+    let vals = t.vals.as_mut_slice();
+    let st = t.states.as_mut_bytes();
+    let mask = t.cap - 1;
+    var idx = cast<i64>(h & cast<u64>(mask));
+    while true {
+        let s = st[idx];
+        if s == 0 {
+            offs[idx] = off;
+            lens[idx] = len;
+            hashes[idx] = h;
+            vals[idx] = val;
+            st[idx] = 1;
+            t.len = t.len + 1;
+            return;
+        }
+        if hashes[idx] == h and bytes_eq(pool, offs[idx], lens[idx], off, len) {
+            vals[idx] = val;
+            return;
+        }
+        idx = (idx + 1) & mask;
+    }
+    return;
+}
+
+fn str_table_get(t: StrTable, pool: []u8, off: i32, len: i32) -> u64 {
+    let h = hash_bytes(pool, off, len);
+    let offs = t.offs.as_slice();
+    let lens = t.lens.as_slice();
+    let hashes = t.hashes.as_slice();
+    let vals = t.vals.as_slice();
+    let st = t.states.as_bytes();
+    let mask = t.cap - 1;
+    var idx = cast<i64>(h & cast<u64>(mask));
+    while true {
+        let s = st[idx];
+        if s == 0 {
+            return 0;
+        }
+        if hashes[idx] == h and bytes_eq(pool, offs[idx], lens[idx], off, len) {
+            return vals[idx];
+        }
+        idx = (idx + 1) & mask;
+    }
+    return 0;
+}
+
+fn main() -> void {
+    region r(mem::page_backing()) {
+        var it = int_table_new(var r, 1024);
+        var rng: u64 = 0x517CC1B727220A95;
+        var sum: u64 = 0;
+        var del_count: i64 = 0;
+
+        for 0..250000 |i| {
+            let k = next_rng(var rng) & 131071;
+            int_table_put(var r, var it, k, cast<u64>(i + 1) * 31);
+        }
+        for 0..2400000 |i| {
+            let rv = next_rng(var rng);
+            let op = rv & 7;
+            let k = (rv >> 3) & 131071;
+            if op < 4 {
+                sum = sum + int_table_get(it, k);
+            } else if op < 6 {
+                int_table_put(var r, var it, k, cast<u64>(i) ^ rv);
+            } else {
+                if int_table_del(var it, k) {
+                    del_count = del_count + 1;
+                }
+            }
+        }
+
+        let num_keys: i64 = 65536;
+        var pool_arr = string::new(var r);
+        pool_arr.reserve(var r, num_keys * 20);
+        var key_offs = array::with_capacity<i32>(var r, num_keys);
+        var key_lens = array::with_capacity<i32>(var r, num_keys);
+        for 0..num_keys |i| {
+            let rv = next_rng(var rng);
+            let klen = cast<i32>(8 + ((rv >> 4) & 15));
+            key_offs.push(var r, cast<i32>(pool_arr.len()));
+            key_lens.push(var r, klen);
+            var j: i32 = 0;
+            while j < klen {
+                let c = cast<u8>(97 + (((rv >> cast<u64>(j & 31)) + cast<u64>(i + cast<i64>(j))) % 26));
+                pool_arr.append_byte(var r, c);
+                j = j + 1;
+            }
+        }
+        let pool = pool_arr.as_bytes();
+        let ko = key_offs.as_slice();
+        let kl = key_lens.as_slice();
+        var st = str_table_new(var r, 131072);
+        for 0..num_keys |i| {
+            str_table_put(var st, pool, ko[i], kl[i], cast<u64>(i) * 17 + 3);
+        }
+        for 0..1500000 |_| {
+            let idx = cast<i64>(next_rng(var rng) & 65535);
+            sum = sum + str_table_get(st, pool, ko[idx], kl[idx]);
+        }
+
+        print(it.len);
+        print(del_count);
+        print(st.len);
+        print(sum);
+    }
+    return;
+}
