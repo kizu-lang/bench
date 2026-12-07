@@ -5,9 +5,10 @@ import os
 import statistics
 import sys
 
+from benchmarks import ALL as PROGRAMS
+
 d = sys.argv[1]
-PROGRAMS = "fib sieve matmul collatz nbody binarytrees".split()
-VARIANTS = "kizu-direct kizu-llvm rust rust-native go go-nobounds zig-safe zig-fast c-O2 c-O3native".split()
+VARIANTS = "kizu-direct kizu-llvm rust rust-native go go-nobounds zig-safe zig-fast c-O2 c-O3 c-O3native".split()
 COMPILE_NOOPT = ["kizu-direct", "kizu-llvm", "rust-debug", "go-noopt", "zig-debug", "c-O0"]
 COMPILE_OPT = ["kizu-direct-opt", "kizu-llvm-opt", "rust-release", "go", "zig-fast", "c-O2"]
 COMPILE_NAMES = COMPILE_NOOPT + COMPILE_OPT
@@ -34,20 +35,25 @@ def runtime(rd):
             for name, w in walls(f).items():
                 v = name.split(f"{p}-", 1)[1]
                 t.setdefault((p, v), []).extend(w)
-    if not t:
+    programs = [p for p in PROGRAMS if (p, "c-O2") in t]
+    if not programs:
         return
     print("## 実行時間\n")
-    print("中央値(秒)。括弧は C -O2 に対する比。最後の列は 6 本の比の幾何平均。\n")
-    print("| | " + " | ".join(PROGRAMS) + " | 幾何平均 |")
-    print("|---|" + "---|" * (len(PROGRAMS) + 1))
-    for v in [v for v in VARIANTS if (PROGRAMS[0], v) in t]:
+    print("中央値(秒)。括弧は C -O2 に対する比。最後の列はこの計測で揃った全ベンチマークの比の幾何平均。\n")
+    print("| | " + " | ".join(programs) + " | 幾何平均 |")
+    print("|---|" + "---|" * (len(programs) + 1))
+    for v in [v for v in VARIANTS if any((p, v) in t for p in programs)]:
         cells, ratios = [], []
-        for p in PROGRAMS:
+        for p in programs:
+            if (p, v) not in t:
+                cells.append("—")
+                continue
             m = statistics.median(t[(p, v)])
             base = statistics.median(t[(p, "c-O2")])
             ratios.append(m / base)
             cells.append(f"{m:.3f} ({m / base:.2f})")
-        print(f"| {v} | " + " | ".join(cells) + f" | {statistics.geometric_mean(ratios):.2f} |")
+        mean = f"{statistics.geometric_mean(ratios):.2f}" if len(ratios) == len(programs) else "—"
+        print(f"| {v} | " + " | ".join(cells) + f" | {mean} |")
     spread = max((max(w) - min(w)) / statistics.median(w) for w in t.values())
     n = min(len(w) for w in t.values())
     print(f"\n各セル {n} 回以上。最大の (max-min)/中央値 は {spread:.1%}。\n")
@@ -59,7 +65,7 @@ def runtime(rd):
             m[(p, v)] = (float(rss), int(size))
         print("| | binarytrees 最大 RSS | nbody 最大 RSS | fib の binary |")
         print("|---|---|---|---|")
-        for v in [v for v in VARIANTS if ("fib", v) in m]:
+        for v in [v for v in VARIANTS if all((p, v) in m for p in ("fib", "nbody", "binarytrees"))]:
             print(
                 f"| {v} | {m[('binarytrees', v)][0] / 2**20:.1f} MB | "
                 f"{m[('nbody', v)][0] / 2**20:.1f} MB | {m[('fib', v)][1] / 1024:.0f} KB |"
@@ -75,15 +81,17 @@ def instructions(rd):
     for line in open(f, encoding="utf-8"):
         p, v, c = line.split()
         n[(p, v)] = None if c == "-" else int(c)
+    programs = [p for p in PROGRAMS if any((p, v) in n for v in VARIANTS)]
     print("## 実行命令数(valgrind)\n")
     print("10^9 命令。括弧は C -O2 に対する比。\n")
-    print("| | " + " | ".join(PROGRAMS) + " |")
-    print("|---|" + "---|" * len(PROGRAMS))
-    for v in [v for v in VARIANTS if (PROGRAMS[0], v) in n]:
+    print("| | " + " | ".join(programs) + " |")
+    print("|---|" + "---|" * len(programs))
+    for v in [v for v in VARIANTS if any((p, v) in n for p in programs)]:
         cells = []
-        for p in PROGRAMS:
+        for p in programs:
             c = n.get((p, v))
-            cells.append("—" if c is None else f"{c / 1e9:.2f} ({c / n[(p, 'c-O2')]:.2f})")
+            base = n.get((p, "c-O2"))
+            cells.append("—" if c is None or not base else f"{c / 1e9:.2f} ({c / base:.2f})")
         print(f"| {v} | " + " | ".join(cells) + " |")
     print()
 

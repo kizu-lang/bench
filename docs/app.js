@@ -73,6 +73,7 @@
     data: null,
     snapId: null,
     rtView: "geomean",
+    rtGroup: "recorded",
     cpTier: "debug",
     cpPhase: "cold",
     cpScale: "auto",
@@ -175,11 +176,14 @@
     return state.data.programs.filter((p) => Object.values(variants).some((v) => v.programs[p]));
   }
 
+  function geomean(values) {
+    if (!values.length || values.some((value) => !(value > 0))) return null;
+    return Math.exp(values.reduce((sum, value) => sum + Math.log(value), 0) / values.length);
+  }
+
   function classicRuntimeRatio(entry, useO3) {
     if (!entry) return null;
-    const ratios = state.data.classic_programs.map((p) => progRatio(entry.programs[p], useO3));
-    if (ratios.some((ratio) => !(ratio > 0))) return null;
-    return Math.exp(ratios.reduce((sum, ratio) => sum + Math.log(ratio), 0) / ratios.length);
+    return geomean(state.data.classic_programs.map((p) => progRatio(entry.programs[p], useO3)));
   }
 
   function runtimeRatio(entry, useO3) {
@@ -529,14 +533,49 @@
     );
 
     const variants = (snap.runtime && snap.runtime.variants) || {};
-    const programs = snapshotPrograms(variants);
-    const useO3 = hasRuntimeBaseO3(snap);
-    const baseKey = useO3 ? "c-O3" : "c-O2";
-    const baseLabel = useO3 ? "c-O3" : "c-O2";
+    const recorded = snapshotPrograms(variants);
+    const groups = {
+      recorded,
+      classic: state.data.program_groups.classic,
+      medium: state.data.program_groups.medium,
+      systems: state.data.program_groups.systems,
+      all: state.data.programs
+    };
+    const scope = ["all", "classic", "medium", "systems"].find((id) =>
+      groups[id].length === recorded.length && groups[id].every((p) => recorded.includes(p))
+    );
+
+    const options = [
+      ...(!scope ? [["recorded", `Recorded ${recorded.length}`]] : []),
+      ["classic", "Classic 6"],
+      ["medium", "Medium 3"],
+      ["systems", "Systems 8"],
+      ["all", "All 17"]
+    ];
+    const group = state.rtGroup === "recorded" ? (scope || "recorded") : state.rtGroup;
+    const groupControl = document.getElementById("ctrl-rt-group");
+    groupControl.innerHTML = options.map(([id, label]) => `<option value="${id}">${label}</option>`).join("");
+    groupControl.value = group;
+    groupControl.onchange = () => {
+      state.rtGroup = groupControl.value;
+      renderRuntime(snap);
+    };
+
+    const programs = groups[group];
+    const preferredBase = hasRuntimeBaseO3(snap) ? "c-O3" : "c-O2";
+    const base = variants[preferredBase];
     const allKeys = state.data.runtime_variants.filter((v) => variants[v]);
-    const irKeys = allKeys.filter((v) => runtimeRatio(variants[v], useO3) !== null && runtimeRatio(variants[v], useO3) !== undefined);
-    const missingIr = allKeys.filter((v) => !irKeys.includes(v));
-    const sortedKeys = irKeys.slice().sort((a, b) => runtimeRatio(variants[a], useO3) - runtimeRatio(variants[b], useO3));
+    const ratios = Object.fromEntries(allKeys.map((v) => {
+      const entry = variants[v];
+      return [v, geomean(programs.map((p) => {
+        const ir = entry.programs[p]?.ir;
+        const baseline = base?.programs[p]?.ir;
+        return ir > 0 && baseline > 0 ? ir / baseline : null;
+      }))];
+    }));
+    const sortedKeys = allKeys.filter((v) => ratios[v] !== null).sort((a, b) => ratios[a] - ratios[b]);
+    const missingIr = sortedKeys.length ? allKeys.filter((v) => ratios[v] === null) : [];
+    const baseLabel = preferredBase;
 
     sub.textContent = state.rtView === "geomean"
       ? `--opt / -O3 / -O2 / ReleaseFast · vs ${baseLabel}`
@@ -544,28 +583,26 @@
 
     let contentHtml = "";
     if (!sortedKeys.length) {
-      contentHtml = `<div class="empty-box">No Valgrind Ir runtime measurements in this snapshot.</div>`;
+      contentHtml = `<div class="empty-box">No complete Valgrind Ir measurements for this benchmark group.</div>`;
     } else if (state.rtView === "geomean") {
       const rows = sortedKeys.map((v) => {
         const entry = variants[v];
-        const ratio = runtimeRatio(entry, useO3);
+        const ratio = ratios[v];
+        const ir = geomean(programs.map((p) => entry.programs[p]?.ir));
         const lines = programs.map((p) => {
           const cell = entry.programs[p];
           if (!cell || cell.ir === null) return `${p}: —`;
-          const r = progRatio(cell, useO3);
+          const r = cell.ir / base.programs[p].ir;
           const rTxt = r !== null && r !== undefined ? ` (${r.toFixed(2)}×)` : "";
           return `${p}: ${fmtIr(cell.ir)}${rTxt}`;
         });
-        const altRatio = useO3 && entry.ir_ratio_vs_c !== null && entry.ir_ratio_vs_c !== undefined
-          ? `<br>vs c-O2: ${entry.ir_ratio_vs_c.toFixed(3)}×`
-          : "";
         return {
           name: v,
           display: runtimeLabel(v),
           value: ratio,
           label: `${ratio.toFixed(2)}×`,
-          sub: v === baseKey ? "base" : fmtIrShort(entry.geomean_ir),
-          tip: `<strong>${esc(runtimeLabel(v))}</strong> · geomean ${ratio.toFixed(3)}× ${baseLabel} (${fmtIr(entry.geomean_ir)})${altRatio}<br>${lines.join("<br>")}`
+          sub: v === preferredBase ? "base" : fmtIrShort(ir),
+          tip: `<strong>${esc(runtimeLabel(v))}</strong> · geomean ${ratio.toFixed(3)}× ${baseLabel} (${fmtIr(Math.round(ir))})<br>${lines.join("<br>")}`
         };
       });
       contentHtml = buildBarsHtml(rows, { refVal: 1.0, minMax: 1.2, scale: "lin" });
@@ -575,7 +612,7 @@
         const vals = sortedKeys.map((v) => variants[v].programs[p] && variants[v].programs[p].ir).filter((x) => x !== null && x !== undefined);
         bestByProg[p] = vals.length ? Math.min(...vals) : null;
       });
-      const bestGm = Math.min(...sortedKeys.map((v) => runtimeRatio(variants[v], useO3)));
+      const bestGm = Math.min(...sortedKeys.map((v) => ratios[v]));
       const trs = sortedKeys
         .map((v) => {
           const entry = variants[v];
@@ -584,13 +621,13 @@
               const c = entry.programs[p];
               if (!c || c.ir === null) return `<td>—</td>`;
               const isBest = bestByProg[p] !== null && c.ir === bestByProg[p];
-              const pr = progRatio(c, useO3);
+              const pr = c.ir / base.programs[p].ir;
               const rTxt = pr !== null && pr !== undefined ? ` (${pr.toFixed(2)}× ${baseLabel})` : "";
               const tip = `<strong>${esc(runtimeLabel(v))} · ${esc(p)}</strong><br>Ir: ${c.ir.toLocaleString()}${rTxt}<br>.text: ${fmtKb(c.text_bytes)} · spills: ${c.spill_count}`;
               return `<td class="${isBest ? "best" : ""}" data-tip="${esc(tip)}">${fmtIrShort(c.ir)}</td>`;
             })
             .join("");
-          const gm = runtimeRatio(entry, useO3);
+          const gm = ratios[v];
           const gmBest = Math.abs(gm - bestGm) < 0.0005;
           return `<tr class="${variantClass(v)}">
             <td><span class="variant-inline"><span class="bar-dot" style="background:${colorOf(v)}"></span>${esc(runtimeLabel(v))}</span></td>

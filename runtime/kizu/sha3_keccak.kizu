@@ -1,0 +1,179 @@
+import std::array;
+import std::mem;
+import std::string;
+
+fn u64_hl(hi: u64, lo: u64) -> u64 {
+    return (hi << 32) | lo;
+}
+
+fn rol64(x: u64, n: u64) -> u64 {
+    return (x << n) | (x >> (64 - n));
+}
+
+fn keccak_f1600(var st: []u64, rc: []u64) -> void {
+    var a00 = st[0];  var a01 = st[1];  var a02 = st[2];  var a03 = st[3];  var a04 = st[4];
+    var a05 = st[5];  var a06 = st[6];  var a07 = st[7];  var a08 = st[8];  var a09 = st[9];
+    var a10 = st[10]; var a11 = st[11]; var a12 = st[12]; var a13 = st[13]; var a14 = st[14];
+    var a15 = st[15]; var a16 = st[16]; var a17 = st[17]; var a18 = st[18]; var a19 = st[19];
+    var a20 = st[20]; var a21 = st[21]; var a22 = st[22]; var a23 = st[23]; var a24 = st[24];
+
+    for 0..24 |round| {
+        let c0 = a00 ^ a05 ^ a10 ^ a15 ^ a20;
+        let c1 = a01 ^ a06 ^ a11 ^ a16 ^ a21;
+        let c2 = a02 ^ a07 ^ a12 ^ a17 ^ a22;
+        let c3 = a03 ^ a08 ^ a13 ^ a18 ^ a23;
+        let c4 = a04 ^ a09 ^ a14 ^ a19 ^ a24;
+
+        let d0 = c4 ^ rol64(c1, 1);
+        let d1 = c0 ^ rol64(c2, 1);
+        let d2 = c1 ^ rol64(c3, 1);
+        let d3 = c2 ^ rol64(c4, 1);
+        let d4 = c3 ^ rol64(c0, 1);
+
+        let b00 = a00 ^ d0;
+        let b10 = rol64(a01 ^ d1, 1);
+        let b20 = rol64(a02 ^ d2, 62);
+        let b05 = rol64(a03 ^ d3, 28);
+        let b15 = rol64(a04 ^ d4, 27);
+
+        let b16 = rol64(a05 ^ d0, 36);
+        let b01 = rol64(a06 ^ d1, 44);
+        let b11 = rol64(a07 ^ d2, 6);
+        let b21 = rol64(a08 ^ d3, 55);
+        let b06 = rol64(a09 ^ d4, 20);
+
+        let b07 = rol64(a10 ^ d0, 3);
+        let b17 = rol64(a11 ^ d1, 10);
+        let b02 = rol64(a12 ^ d2, 43);
+        let b12 = rol64(a13 ^ d3, 25);
+        let b22 = rol64(a14 ^ d4, 39);
+
+        let b23 = rol64(a15 ^ d0, 41);
+        let b08 = rol64(a16 ^ d1, 45);
+        let b18 = rol64(a17 ^ d2, 15);
+        let b03 = rol64(a18 ^ d3, 21);
+        let b13 = rol64(a19 ^ d4, 8);
+
+        let b14 = rol64(a20 ^ d0, 18);
+        let b24 = rol64(a21 ^ d1, 2);
+        let b09 = rol64(a22 ^ d2, 61);
+        let b19 = rol64(a23 ^ d3, 56);
+        let b04 = rol64(a24 ^ d4, 14);
+
+        a00 = (b00 ^ ((~b01) & b02)) ^ rc[round];
+        a01 = b01 ^ ((~b02) & b03);
+        a02 = b02 ^ ((~b03) & b04);
+        a03 = b03 ^ ((~b04) & b00);
+        a04 = b04 ^ ((~b00) & b01);
+
+        a05 = b05 ^ ((~b06) & b07);
+        a06 = b06 ^ ((~b07) & b08);
+        a07 = b07 ^ ((~b08) & b09);
+        a08 = b08 ^ ((~b09) & b05);
+        a09 = b09 ^ ((~b05) & b06);
+
+        a10 = b10 ^ ((~b11) & b12);
+        a11 = b11 ^ ((~b12) & b13);
+        a12 = b12 ^ ((~b13) & b14);
+        a13 = b13 ^ ((~b14) & b10);
+        a14 = b14 ^ ((~b10) & b11);
+
+        a15 = b15 ^ ((~b16) & b17);
+        a16 = b16 ^ ((~b17) & b18);
+        a17 = b17 ^ ((~b18) & b19);
+        a18 = b18 ^ ((~b19) & b15);
+        a19 = b19 ^ ((~b15) & b16);
+
+        a20 = b20 ^ ((~b21) & b22);
+        a21 = b21 ^ ((~b22) & b23);
+        a22 = b22 ^ ((~b23) & b24);
+        a23 = b23 ^ ((~b24) & b20);
+        a24 = b24 ^ ((~b20) & b21);
+    }
+
+    st[0] = a00;  st[1] = a01;  st[2] = a02;  st[3] = a03;  st[4] = a04;
+    st[5] = a05;  st[6] = a06;  st[7] = a07;  st[8] = a08;  st[9] = a09;
+    st[10] = a10; st[11] = a11; st[12] = a12; st[13] = a13; st[14] = a14;
+    st[15] = a15; st[16] = a16; st[17] = a17; st[18] = a18; st[19] = a19;
+    st[20] = a20; st[21] = a21; st[22] = a22; st[23] = a23; st[24] = a24;
+    return;
+}
+
+fn load_u64_le(buf: []u8, off: i64) -> u64 {
+    return cast<u64>(buf[off])
+        | (cast<u64>(buf[off + 1]) << 8)
+        | (cast<u64>(buf[off + 2]) << 16)
+        | (cast<u64>(buf[off + 3]) << 24)
+        | (cast<u64>(buf[off + 4]) << 32)
+        | (cast<u64>(buf[off + 5]) << 40)
+        | (cast<u64>(buf[off + 6]) << 48)
+        | (cast<u64>(buf[off + 7]) << 56);
+}
+
+fn sha3_256_hash(buf: []u8, rounds: i64, rc: []u64, var st: []u64) -> void {
+    for 0..25 |i| {
+        st[i] = 0;
+    }
+    let n = mem::len(buf);
+    for 0..rounds |_| {
+        var off: i64 = 0;
+        while off + 136 <= n {
+            for 0..17 |w| {
+                st[w] = st[w] ^ load_u64_le(buf, off + w * 8);
+            }
+            keccak_f1600(var st, rc);
+            off = off + 136;
+        }
+    }
+    st[0] = st[0] ^ 0x06;
+    st[16] = st[16] ^ (cast<u64>(1) << 63);
+    keccak_f1600(var st, rc);
+    return;
+}
+
+fn main() -> void {
+    let rc_vals = [24]u64{
+        u64_hl(0x00000000, 0x00000001), u64_hl(0x00000000, 0x00008082),
+        u64_hl(0x80000000, 0x0000808A), u64_hl(0x80000000, 0x80008000),
+        u64_hl(0x00000000, 0x0000808B), u64_hl(0x00000000, 0x80000001),
+        u64_hl(0x80000000, 0x80008081), u64_hl(0x80000000, 0x00008009),
+        u64_hl(0x00000000, 0x0000008A), u64_hl(0x00000000, 0x00000088),
+        u64_hl(0x00000000, 0x80008009), u64_hl(0x00000000, 0x8000000A),
+        u64_hl(0x00000000, 0x8000808B), u64_hl(0x80000000, 0x0000008B),
+        u64_hl(0x80000000, 0x00008089), u64_hl(0x80000000, 0x00008003),
+        u64_hl(0x80000000, 0x00008002), u64_hl(0x80000000, 0x00000080),
+        u64_hl(0x00000000, 0x0000800A), u64_hl(0x80000000, 0x8000000A),
+        u64_hl(0x80000000, 0x80008081), u64_hl(0x80000000, 0x00008080),
+        u64_hl(0x00000000, 0x80000001), u64_hl(0x80000000, 0x80008008),
+    };
+    let buf_len: i64 = 136 * 2048;
+    let rounds: i64 = 200;
+    region r(mem::page_backing()) {
+        var rc_arr = array::with_capacity<u64>(var r, 24);
+        for 0..24 |i| {
+            rc_arr.push(var r, rc_vals[i]);
+        }
+        var st_arr = array::with_capacity<u64>(var r, 25);
+        for 0..25 |_| {
+            st_arr.push(var r, 0);
+        }
+        var buf_arr = string::new(var r);
+        buf_arr.reserve(var r, buf_len);
+        var x: u64 = 0x243F6A8885A308D3;
+        for 0..buf_len |_| {
+            x = x ^ (x << 13);
+            x = x ^ (x >> 7);
+            x = x ^ (x << 17);
+            buf_arr.append_byte(var r, cast<u8>(x & 255));
+        }
+        let rc = rc_arr.as_slice();
+        let st = st_arr.as_mut_slice();
+        let buf = buf_arr.as_bytes();
+        sha3_256_hash(buf, rounds, rc, var st);
+        print(st[0]);
+        print(st[1]);
+        print(st[2]);
+        print(st[3]);
+    }
+    return;
+}

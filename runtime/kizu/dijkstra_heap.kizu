@@ -1,0 +1,160 @@
+import std::array;
+import std::mem;
+
+fn next_rng(var state: u64) -> u64 {
+    var x = state;
+    x = x ^ (x << 13);
+    x = x ^ (x >> 7);
+    x = x ^ (x << 17);
+    state = x;
+    return x;
+}
+
+fn heap_push(var hd: []u64, var hn: []i32, var size: i64, d: u64, node: i32) -> void {
+    var i = size;
+    size = size + 1;
+    while i > 0 {
+        let p = (i - 1) >> 1;
+        if hd[p] <= d {
+            break;
+        }
+        hd[i] = hd[p];
+        hn[i] = hn[p];
+        i = p;
+    }
+    hd[i] = d;
+    hn[i] = node;
+    return;
+}
+
+fn heap_pop(var hd: []u64, var hn: []i32, var size: i64, var out_d: u64, var out_n: i32) -> void {
+    out_d = hd[0];
+    out_n = hn[0];
+    size = size - 1;
+    let last_d = hd[size];
+    let last_n = hn[size];
+    var i: i64 = 0;
+    while true {
+        let l = (i << 1) + 1;
+        if l >= size {
+            break;
+        }
+        var best = l;
+        let r = l + 1;
+        if r < size and hd[r] < hd[l] {
+            best = r;
+        }
+        if last_d <= hd[best] {
+            break;
+        }
+        hd[i] = hd[best];
+        hn[i] = hn[best];
+        i = best;
+    }
+    hd[i] = last_d;
+    hn[i] = last_n;
+    return;
+}
+
+fn run_dijkstra(
+    n: i64,
+    row_ptr: []i32,
+    col_idx: []i32,
+    weight: []u32,
+    var dist: []u64,
+    var hd: []u64,
+    var hn: []i32,
+    src: i64
+) -> u64 {
+    let inf: u64 = 0x3FFFFFFFFFFFFFFF;
+    for 0..n |i| {
+        dist[i] = inf;
+    }
+    dist[src] = 0;
+    var hsize: i64 = 0;
+    heap_push(var hd, var hn, var hsize, 0, cast<i32>(src));
+    while hsize > 0 {
+        var du: u64 = 0;
+        var u32: i32 = 0;
+        heap_pop(var hd, var hn, var hsize, var du, var u32);
+        let u = cast<i64>(u32);
+        if du != dist[u] {
+            continue;
+        }
+        let e0 = cast<i64>(row_ptr[u]);
+        let e1 = cast<i64>(row_ptr[u + 1]);
+        var e = e0;
+        while e < e1 {
+            let v = cast<i64>(col_idx[e]);
+            let nd = du + cast<u64>(weight[e]);
+            if nd < dist[v] {
+                dist[v] = nd;
+                heap_push(var hd, var hn, var hsize, nd, cast<i32>(v));
+            }
+            e = e + 1;
+        }
+    }
+    var sum: u64 = 0;
+    var xh: u64 = 0;
+    for 0..n |i| {
+        let d = dist[i];
+        if d < inf {
+            sum = sum + d;
+            xh = xh ^ (d * cast<u64>(i + 1));
+        }
+    }
+    return sum ^ xh;
+}
+
+fn main() -> void {
+    let n: i64 = 120000;
+    let deg: i64 = 8;
+    let m: i64 = n * deg;
+    region r(mem::page_backing()) {
+        var rp_arr = array::with_capacity<i32>(var r, n + 1);
+        var ci_arr = array::with_capacity<i32>(var r, m);
+        var wt_arr = array::with_capacity<u32>(var r, m);
+        var dist_arr = array::with_capacity<u64>(var r, n);
+        var hd_arr = array::with_capacity<u64>(var r, m + 16);
+        var hn_arr = array::with_capacity<i32>(var r, m + 16);
+
+        var rng: u64 = (cast<u64>(0xD1B54A32) << 32) | 0xD192ED03;
+        for 0..n |u| {
+            rp_arr.push(var r, cast<i32>(u * deg));
+            for 0..deg |k| {
+                let rv = next_rng(var rng);
+                let target = if k == 0 {
+                    (u + 1) % n
+                } else if k == 1 {
+                    (u + 97) % n
+                } else {
+                    cast<i64>(rv % cast<u64>(n))
+                };
+                let w = cast<u32>(((rv >> 24) & 1023) + 1);
+                ci_arr.push(var r, cast<i32>(target));
+                wt_arr.push(var r, w);
+            }
+            dist_arr.push(var r, 0);
+        }
+        rp_arr.push(var r, cast<i32>(m));
+        for 0..(m + 16) |_| {
+            hd_arr.push(var r, 0);
+            hn_arr.push(var r, 0);
+        }
+
+        let row_ptr = rp_arr.as_slice();
+        let col_idx = ci_arr.as_slice();
+        let weight = wt_arr.as_slice();
+        let dist = dist_arr.as_mut_slice();
+        let hd = hd_arr.as_mut_slice();
+        let hn = hn_arr.as_mut_slice();
+
+        var acc: u64 = 0;
+        let sources = [5]i64{ 0, 17321, 51203, 88811, 115007 };
+        for 0..5 |s| {
+            acc = acc ^ run_dijkstra(n, row_ptr, col_idx, weight, var dist, var hd, var hn, sources[s]);
+        }
+        print(acc);
+    }
+    return;
+}

@@ -155,11 +155,11 @@ def scan_html(path, text):
 def main():
     root = pathlib.Path(__file__).resolve().parent.parent
     targets = [
-        root / "runtime" / "rust",
-        root / "runtime" / "kizu",
+        root / "runtime",
         root / "compile",
         root / "docs",
         root / "scripts" / "all.sh",
+        root / "scripts" / "benchmarks.py",
         root / "scripts" / "build-runtime.sh",
         root / "scripts" / "build-site-data.py",
         root / "scripts" / "check.sh",
@@ -193,7 +193,7 @@ def main():
             errors.extend(scan_python(path))
         elif suffix == ".sh" or path.name == "justfile":
             errors.extend(scan_shell(rel, path.read_text(encoding="utf-8")))
-        elif suffix in (".rs", ".kizu", ".js"):
+        elif suffix in (".rs", ".kizu", ".js", ".c", ".go", ".zig"):
             errors.extend(scan_c_like(rel, path.read_text(encoding="utf-8"), True))
         elif suffix == ".css":
             errors.extend(scan_c_like(rel, path.read_text(encoding="utf-8"), False))

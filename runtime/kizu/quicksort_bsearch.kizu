@@ -1,0 +1,184 @@
+import std::array;
+import std::mem;
+
+fn next_rng(var state: u64) -> u64 {
+    var x = state;
+    x = x ^ (x << 13);
+    x = x ^ (x >> 7);
+    x = x ^ (x << 17);
+    state = x;
+    return x;
+}
+
+fn insertion_sort(var a: []i64, lo: i64, hi: i64) -> void {
+    var i = lo + 1;
+    while i <= hi {
+        let key = a[i];
+        var j = i - 1;
+        while j >= lo and a[j] > key {
+            a[j + 1] = a[j];
+            j = j - 1;
+        }
+        a[j + 1] = key;
+        i = i + 1;
+    }
+    return;
+}
+
+fn sift_down(var a: []i64, base: i64, start: i64, count: i64) -> void {
+    var root = start;
+    while true {
+        let left = (root << 1) + 1;
+        if left >= count {
+            break;
+        }
+        var swap_idx = root;
+        if a[base + swap_idx] < a[base + left] {
+            swap_idx = left;
+        }
+        let right = left + 1;
+        if right < count and a[base + swap_idx] < a[base + right] {
+            swap_idx = right;
+        }
+        if swap_idx == root {
+            return;
+        }
+        let tmp = a[base + root];
+        a[base + root] = a[base + swap_idx];
+        a[base + swap_idx] = tmp;
+        root = swap_idx;
+    }
+    return;
+}
+
+fn heap_sort(var a: []i64, lo: i64, hi: i64) -> void {
+    let count = hi - lo + 1;
+    var start = (count - 2) >> 1;
+    while start >= 0 {
+        sift_down(var a, lo, start, count);
+        start = start - 1;
+    }
+    var end = count - 1;
+    while end > 0 {
+        let tmp = a[lo + end];
+        a[lo + end] = a[lo];
+        a[lo] = tmp;
+        sift_down(var a, lo, 0, end);
+        end = end - 1;
+    }
+    return;
+}
+
+fn median3(var a: []i64, lo: i64, mid: i64, hi: i64) -> i64 {
+    if a[mid] < a[lo] {
+        let t = a[lo]; a[lo] = a[mid]; a[mid] = t;
+    }
+    if a[hi] < a[lo] {
+        let t = a[lo]; a[lo] = a[hi]; a[hi] = t;
+    }
+    if a[hi] < a[mid] {
+        let t = a[mid]; a[mid] = a[hi]; a[hi] = t;
+    }
+    return a[mid];
+}
+
+fn introsort(var a: []i64, lo: i64, hi: i64, depth: i64) -> void {
+    var l = lo;
+    var r = hi;
+    var d = depth;
+    while r - l > 16 {
+        if d == 0 {
+            heap_sort(var a, l, r);
+            return;
+        }
+        d = d - 1;
+        let mid = l + ((r - l) >> 1);
+        let pivot = median3(var a, l, mid, r);
+        var i = l;
+        var j = r;
+        while true {
+            while a[i] < pivot {
+                i = i + 1;
+            }
+            while a[j] > pivot {
+                j = j - 1;
+            }
+            if i >= j {
+                break;
+            }
+            let t = a[i];
+            a[i] = a[j];
+            a[j] = t;
+            i = i + 1;
+            j = j - 1;
+        }
+        if j - l < r - j {
+            introsort(var a, l, j, d);
+            l = j + 1;
+        } else {
+            introsort(var a, j + 1, r, d);
+            r = j;
+        }
+    }
+    if l < r {
+        insertion_sort(var a, l, r);
+    }
+    return;
+}
+
+fn lower_bound(a: []i64, n: i64, target: i64) -> i64 {
+    var lo: i64 = 0;
+    var hi = n;
+    while lo < hi {
+        let mid = lo + ((hi - lo) >> 1);
+        if a[mid] < target {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    return lo;
+}
+
+fn main() -> void {
+    let n: i64 = 1000000;
+    let queries: i64 = 2000000;
+    region r(mem::page_backing()) {
+        var arr = array::with_capacity<i64>(var r, n);
+        var rng: u64 = 0x6C62272E07BB0142;
+        for 0..n |i| {
+            let rv = next_rng(var rng);
+            let v: i64 = if (i & 15) == 0 {
+                cast<i64>(rv & 65535)
+            } else {
+                cast<i64>(rv >> 1) - 0x2000000000000000
+            };
+            arr.push(var r, v);
+        }
+        let data = arr.as_mut_slice();
+        introsort(var data, 0, n - 1, 40);
+
+        var sorted_ok: i64 = 1;
+        for 1..n |i| {
+            if data[i - 1] > data[i] {
+                sorted_ok = 0;
+                break;
+            }
+        }
+
+        var sum_idx: u64 = 0;
+        for 0..queries |_| {
+            let rv = next_rng(var rng);
+            let q = cast<i64>(rv >> 1) - 0x2000000000000000;
+            let idx = lower_bound(data, n, q);
+            sum_idx = sum_idx + cast<u64>(idx);
+        }
+
+        print(sorted_ok);
+        print(data[0]);
+        print(data[n / 2]);
+        print(data[n - 1]);
+        print(sum_idx);
+    }
+    return;
+}
