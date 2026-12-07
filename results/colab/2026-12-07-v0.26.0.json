@@ -1,0 +1,2700 @@
+{
+  "meta": {
+    "schema_version": 2,
+    "id": "2026-12-07-v0.26.0",
+    "recorded_at": "2026-12-07T21:00:19Z",
+    "timestamp_utc": "2026-12-07T21:00:19Z",
+    "os": "Linux",
+    "arch": "x86_64",
+    "platform": "Colab Linux x86_64 (Deterministic · Cachegrind Ir)",
+    "kizu_version": "kizu v0.26.0 (65a5694714e5, 2026-12-07T16:48:20Z)",
+    "kizu_label": "v0.26.0",
+    "kizu_commit": "65a5694714e5",
+    "kizu_source": "release",
+    "kizu_direct_supported": true,
+    "scale": "m40",
+    "benchmarks": [
+      "fib",
+      "sieve",
+      "matmul",
+      "collatz",
+      "nbody",
+      "binarytrees",
+      "raytrace",
+      "json_parse",
+      "logagg",
+      "sobel_hist",
+      "quicksort_bsearch",
+      "sha3_keccak",
+      "expr_eval",
+      "lz77_codec",
+      "bytecode_vm",
+      "dijkstra_heap",
+      "hashmap_mix"
+    ],
+    "variants": [
+      "kizu-direct",
+      "rust",
+      "c-O2",
+      "c-O3",
+      "zig-fast",
+      "go"
+    ],
+    "tools": {
+      "kizu": "kizu v0.26.0 (65a5694714e5, 2026-12-07T16:48:20Z)",
+      "rust": "rustc 1.75.0 (82e1608df 2023-12-21) (built from a source tarball)",
+      "cargo": "cargo 1.75.0",
+      "clang": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+      "zig": "0.17.1",
+      "go": "go version go1.27.4 linux/amd64",
+      "valgrind": "valgrind-3.22.0",
+      "valgrind_mode": "cachegrind-nosim",
+      "valgrind_enabled": true,
+      "objdump": "objdump",
+      "llvm_mca": false
+    },
+    "stdout_verification": {
+      "reference": "c-O2",
+      "sha256": {
+        "fib": "22541b5bcacd2f47e00fbe38ad54bafcdd1c467eaf59a19a6baeff47d2e5a26a",
+        "sieve": "9e4dbfbc84a659310bb8fd71318485c826c8bba57517df1e01dbc9f12ffebefa",
+        "matmul": "35a532d15b0029b9b8291a40f5fa65a6f3955ebaba236c31ceda85bbb9b656ec",
+        "collatz": "4242d61b4bebd4022e2cd72c4a7dda9e0aa020f57af01076179f62eba268c40f",
+        "nbody": "33cb6d027f3a1966e38295f408f2eb03fd9abee0d0516382063265322201b77f",
+        "binarytrees": "9bb67322ff79510f8b2b25ccadb396679a33ace0e8d441b3cd6d1b8e30cf138c",
+        "raytrace": "e9dd3c819e1d4996dc0998691856c42e4c1b406aca1b61d5f65d3fa445cd2815",
+        "json_parse": "16f92873a43d56cac805154b5b219443605cececf044f1f34bc02bf124ff693f",
+        "logagg": "d230118b514e68b5a49c16e6207720fb5f220b9b3fbd541c83b685977121d65a",
+        "sobel_hist": "c3ac5ecf7443ce341a380cd79247a665b441f2ca5030ad1882e60f8746d5db60",
+        "quicksort_bsearch": "592ed954b90697490ead03ffc1bdddc290f3391ad5665c5d7963e86633186302",
+        "sha3_keccak": "966e1b3755f395a4e962794178c3b014117147838222defd9828c2ee56b06354",
+        "expr_eval": "e7775e0928f161d5d8cb5b7a0b579ce400730a8e1f14590a561078e64f58f96e",
+        "lz77_codec": "2e74081df9d17701864dd4a27e8f0adf42c02c33f957d8b62fb96a7ff1d9b430",
+        "bytecode_vm": "2ed4d4ce4ce8197cf15466e8465430a39d00a8fd166579d7d66433013a6a94e1",
+        "dijkstra_heap": "10b74f6c42b7a54a5856e3a2c0510ffb68220482c5609b080ef7ac00e07dda9d",
+        "hashmap_mix": "a39cd181f8380e243aae93563a56027a649d346fc21445171d46465eaf6c577d"
+      }
+    }
+  },
+  "runtime": {
+    "kizu-direct": {
+      "benchmarks": {
+        "fib": {
+          "binary_bytes": 115840,
+          "text_bytes": 70202,
+          "text_instructions": 18295,
+          "text_spills": 1729,
+          "bench_instructions": 38,
+          "spill_count": 0,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "kz_fib",
+            "main"
+          ],
+          "callgrind_ir": 6911950756,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 0.7879,
+          "ir_ratio_vs_c_o3": 0.7879,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "sieve": {
+          "binary_bytes": 115848,
+          "text_bytes": 71546,
+          "text_instructions": 18634,
+          "text_spills": 1731,
+          "bench_instructions": 375,
+          "spill_count": 2,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "kz_sieve",
+            "main"
+          ],
+          "callgrind_ir": 5460195570,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 0.7535,
+          "ir_ratio_vs_c_o3": 0.7535,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "matmul": {
+          "binary_bytes": 115848,
+          "text_bytes": 71482,
+          "text_instructions": 18540,
+          "text_spills": 1729,
+          "bench_instructions": 283,
+          "spill_count": 0,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "kz_matmul",
+            "main"
+          ],
+          "callgrind_ir": 4310584827,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 0.8879,
+          "ir_ratio_vs_c_o3": 0.8879,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "collatz": {
+          "binary_bytes": 115816,
+          "text_bytes": 70202,
+          "text_instructions": 18293,
+          "text_spills": 1729,
+          "bench_instructions": 36,
+          "spill_count": 0,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main"
+          ],
+          "callgrind_ir": 7246327886,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 0.8876,
+          "ir_ratio_vs_c_o3": 0.8876,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "nbody": {
+          "binary_bytes": 124040,
+          "text_bytes": 77370,
+          "text_instructions": 19414,
+          "text_spills": 2053,
+          "bench_instructions": 1155,
+          "spill_count": 324,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "kz_energy",
+            "main"
+          ],
+          "callgrind_ir": 7740199936,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 0.6973,
+          "ir_ratio_vs_c_o3": 0.645,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "binarytrees": {
+          "binary_bytes": 120240,
+          "text_bytes": 71610,
+          "text_instructions": 18722,
+          "text_spills": 1747,
+          "bench_instructions": 355,
+          "spill_count": 18,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "kz_make",
+            "kz_check",
+            "kz_main",
+            "main"
+          ],
+          "callgrind_ir": 16413678770,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0417,
+          "ir_ratio_vs_c_o3": 1.044,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "raytrace": {
+          "binary_bytes": 137712,
+          "text_bytes": 92538,
+          "text_instructions": 23513,
+          "text_spills": 2027,
+          "bench_instructions": 3914,
+          "spill_count": 236,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "kz_random_ball",
+            "kz_build_scene",
+            "kz_enclose",
+            "kz_split_axis",
+            "kz_sort_centers",
+            "kz_build_bvh",
+            "kz_hits_box",
+            "kz_hit_sphere",
+            "kz_traverse",
+            "kz_refraction",
+            "kz_sky",
+            "kz_scatter_diffuse",
+            "kz_scatter_metal",
+            "kz_scatter_glass",
+            "kz_scatter_material",
+            "kz_trace_ray",
+            "kz_render",
+            "main",
+            "kz_poller_add"
+          ],
+          "callgrind_ir": 1896378087,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0034,
+          "ir_ratio_vs_c_o3": 1.0034,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "json_parse": {
+          "binary_bytes": 150080,
+          "text_bytes": 102010,
+          "text_instructions": 26174,
+          "text_spills": 2398,
+          "bench_instructions": 5685,
+          "spill_count": 513,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "kz_append_key",
+            "kz_append_int",
+            "kz_generate",
+            "kz_take",
+            "kz_keyword",
+            "kz_hex_digit",
+            "kz_hex_quad",
+            "kz_escape_scalar",
+            "kz_utf8_scalar",
+            "kz_parse_string",
+            "kz_parse_number",
+            "kz_parse_value",
+            "kz_query",
+            "kz_append_escaped",
+            "kz_summarize",
+            "main"
+          ],
+          "callgrind_ir": 4396294111,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0814,
+          "ir_ratio_vs_c_o3": 1.098,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "logagg": {
+          "binary_bytes": 129104,
+          "text_bytes": 83514,
+          "text_instructions": 21646,
+          "text_spills": 1929,
+          "bench_instructions": 1942,
+          "spill_count": 133,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "kz_generate",
+            "kz_lookup",
+            "kz_aggregate",
+            "kz_sort_stations",
+            "kz_hash_temperature",
+            "kz_render_summary",
+            "main"
+          ],
+          "callgrind_ir": 2027560868,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 0.9387,
+          "ir_ratio_vs_c_o3": 0.9344,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "sobel_hist": {
+          "binary_bytes": 133224,
+          "text_bytes": 86266,
+          "text_instructions": 21965,
+          "text_spills": 2070,
+          "bench_instructions": 1910,
+          "spill_count": 268,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main"
+          ],
+          "callgrind_ir": 1175385359,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 0.7441,
+          "ir_ratio_vs_c_o3": 0.7441,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "quicksort_bsearch": {
+          "binary_bytes": 129312,
+          "text_bytes": 81914,
+          "text_instructions": 21235,
+          "text_spills": 1884,
+          "bench_instructions": 991,
+          "spill_count": 34,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "kz_heap_sort",
+            "kz_introsort",
+            "main"
+          ],
+          "callgrind_ir": 734810677,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.2537,
+          "ir_ratio_vs_c_o3": 1.2537,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "sha3_keccak": {
+          "binary_bytes": 137400,
+          "text_bytes": 89338,
+          "text_instructions": 22548,
+          "text_spills": 2449,
+          "bench_instructions": 2494,
+          "spill_count": 647,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "kz_keccak_f1600",
+            "kz_sha3_256_hash",
+            "main"
+          ],
+          "callgrind_ir": 2912473399,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.1322,
+          "ir_ratio_vs_c_o3": 1.1322,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "expr_eval": {
+          "binary_bytes": 146008,
+          "text_bytes": 92858,
+          "text_instructions": 23802,
+          "text_spills": 2148,
+          "bench_instructions": 3136,
+          "spill_count": 334,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "kz_tokenize",
+            "kz_parse_unary",
+            "kz_parse_add",
+            "kz_parse_eq",
+            "kz_parse_ternary",
+            "kz_eval_node",
+            "kz_compile_and_eval",
+            "kz_expr_at",
+            "main"
+          ],
+          "callgrind_ir": 1952500054,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.1743,
+          "ir_ratio_vs_c_o3": 1.1752,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "lz77_codec": {
+          "binary_bytes": 133456,
+          "text_bytes": 86458,
+          "text_instructions": 22140,
+          "text_spills": 2089,
+          "bench_instructions": 1892,
+          "spill_count": 239,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "kz_fill_input",
+            "kz_lz77_compress",
+            "kz_lz77_decompress",
+            "main"
+          ],
+          "callgrind_ir": 1912840246,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.4629,
+          "ir_ratio_vs_c_o3": 1.4626,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "bytecode_vm": {
+          "binary_bytes": 133360,
+          "text_bytes": 85178,
+          "text_instructions": 21744,
+          "text_spills": 2027,
+          "bench_instructions": 1611,
+          "spill_count": 219,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "kz_push_op",
+            "kz_run_vm",
+            "main"
+          ],
+          "callgrind_ir": 2469806116,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.5855,
+          "ir_ratio_vs_c_o3": 1.5855,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "dijkstra_heap": {
+          "binary_bytes": 129256,
+          "text_bytes": 82810,
+          "text_instructions": 21206,
+          "text_spills": 2054,
+          "bench_instructions": 1051,
+          "spill_count": 240,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main"
+          ],
+          "callgrind_ir": 862335509,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 2.1285,
+          "ir_ratio_vs_c_o3": 2.1263,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "hashmap_mix": {
+          "binary_bytes": 137704,
+          "text_bytes": 89082,
+          "text_instructions": 22659,
+          "text_spills": 2346,
+          "bench_instructions": 2359,
+          "spill_count": 490,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "kz_int_table_new",
+            "kz_int_table_put",
+            "kz_str_table_new",
+            "kz_str_table_put",
+            "kz_str_table_get",
+            "main"
+          ],
+          "callgrind_ir": 714757727,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.3201,
+          "ir_ratio_vs_c_o3": 1.3249,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        }
+      },
+      "geomean": {
+        "binary_bytes": 129254.82,
+        "text_bytes": 82110.84,
+        "spill_count": null,
+        "spill_total": 3697,
+        "callgrind_ir": 2783779494.7,
+        "ir_ratio_vs_c": 1.0624,
+        "ir_ratio_vs_c_o3": 1.0585
+      }
+    },
+    "rust": {
+      "benchmarks": {
+        "fib": {
+          "binary_bytes": 13254096,
+          "text_bytes": 271131,
+          "text_instructions": 67501,
+          "text_spills": 37,
+          "bench_instructions": 104,
+          "spill_count": 12,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "_ZN3fib3fib17hc8d68a6e935e630eE",
+            "_ZN3fib4main17hb9817f4d06172a05E",
+            "main"
+          ],
+          "callgrind_ir": 8772560760,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0,
+          "ir_ratio_vs_c_o3": 1.0,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "sieve": {
+          "binary_bytes": 13254040,
+          "text_bytes": 271419,
+          "text_instructions": 67559,
+          "text_spills": 37,
+          "bench_instructions": 162,
+          "spill_count": 12,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "_ZN5sieve4main17h31aa9414760b95dbE",
+            "main"
+          ],
+          "callgrind_ir": 7246627440,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0,
+          "ir_ratio_vs_c_o3": 1.0,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "matmul": {
+          "binary_bytes": 13254048,
+          "text_bytes": 271979,
+          "text_instructions": 67665,
+          "text_spills": 40,
+          "bench_instructions": 268,
+          "spill_count": 15,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "_ZN6matmul4main17h8d5ab3d15f3edfe8E",
+            "main"
+          ],
+          "callgrind_ir": 6085233400,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.2534,
+          "ir_ratio_vs_c_o3": 1.2534,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "collatz": {
+          "binary_bytes": 13254048,
+          "text_bytes": 271163,
+          "text_instructions": 67509,
+          "text_spills": 37,
+          "bench_instructions": 112,
+          "spill_count": 12,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "_ZN7collatz4main17h8e1d61c97e0bd3b3E",
+            "main"
+          ],
+          "callgrind_ir": 8162050963,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 0.9998,
+          "ir_ratio_vs_c_o3": 0.9998,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "nbody": {
+          "binary_bytes": 13254040,
+          "text_bytes": 274043,
+          "text_instructions": 68011,
+          "text_spills": 137,
+          "bench_instructions": 614,
+          "spill_count": 112,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "_ZN5nbody4main17h53a94d12a8505194E",
+            "main"
+          ],
+          "callgrind_ir": 10020338262,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 0.9027,
+          "ir_ratio_vs_c_o3": 0.835,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "binarytrees": {
+          "binary_bytes": 13254480,
+          "text_bytes": 271883,
+          "text_instructions": 67707,
+          "text_spills": 52,
+          "bench_instructions": 242,
+          "spill_count": 27,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "_ZN11binarytrees4make17h985361c6d26a04fbE",
+            "_ZN11binarytrees5check17h1a91bfb39f0d4081E",
+            "_ZN11binarytrees4main17heaf3611d474970bcE",
+            "main"
+          ],
+          "callgrind_ir": 17041663072,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0816,
+          "ir_ratio_vs_c_o3": 1.084,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "raytrace": {
+          "binary_bytes": 13262224,
+          "text_bytes": 279131,
+          "text_instructions": 69030,
+          "text_spills": 143,
+          "bench_instructions": 1704,
+          "spill_count": 118,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "_ZN8raytrace9build_bvh17hec92eda88f6c4c2fE",
+            "_ZN8raytrace8traverse17h882893eaa7ad007bE",
+            "_ZN8raytrace4main17hdbd79a1144e1da29E",
+            "main"
+          ],
+          "callgrind_ir": 1874007359,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 0.9915,
+          "ir_ratio_vs_c_o3": 0.9915,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "json_parse": {
+          "binary_bytes": 13270888,
+          "text_bytes": 287915,
+          "text_instructions": 71071,
+          "text_spills": 372,
+          "bench_instructions": 3668,
+          "spill_count": 347,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "_ZN10json_parse10append_int17h24a6c604a279c5ffE",
+            "_ZN10json_parse8hex_quad17h799501eebdb94e74E",
+            "_ZN10json_parse12parse_string17h8816f5b372779a15E",
+            "_ZN10json_parse11parse_value17h859ac13790d401b6E",
+            "_ZN10json_parse5query17hafab5281066d0c3cE",
+            "_ZN10json_parse4main17hfe927a8d533cd11bE",
+            "main"
+          ],
+          "callgrind_ir": 4678440484,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.1508,
+          "ir_ratio_vs_c_o3": 1.1685,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "logagg": {
+          "binary_bytes": 13257992,
+          "text_bytes": 274971,
+          "text_instructions": 68397,
+          "text_spills": 106,
+          "bench_instructions": 1071,
+          "spill_count": 81,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "_ZN6logagg4main17h2aea0f2b6d93591cE",
+            "main"
+          ],
+          "callgrind_ir": 3220675250,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.4911,
+          "ir_ratio_vs_c_o3": 1.4843,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "sobel_hist": {
+          "binary_bytes": 13257584,
+          "text_bytes": 274379,
+          "text_instructions": 68049,
+          "text_spills": 70,
+          "bench_instructions": 971,
+          "spill_count": 45,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "_ZN10sobel_hist14sobel_and_hist17h95ba0c8e49be38baE",
+            "_ZN10sobel_hist4main17h2ce46d772f859b05E",
+            "main"
+          ],
+          "callgrind_ir": 1178055019,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 0.7458,
+          "ir_ratio_vs_c_o3": 0.7458,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "quicksort_bsearch": {
+          "binary_bytes": 13253832,
+          "text_bytes": 271803,
+          "text_instructions": 67626,
+          "text_spills": 44,
+          "bench_instructions": 471,
+          "spill_count": 19,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "_ZN17quicksort_bsearch9sift_down17h007b8826c0474395E",
+            "_ZN17quicksort_bsearch9introsort17h189e456ada6c7768E",
+            "_ZN17quicksort_bsearch4main17h3215cc88cc36a294E",
+            "main"
+          ],
+          "callgrind_ir": 723334660,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.2341,
+          "ir_ratio_vs_c_o3": 1.2341,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "sha3_keccak": {
+          "binary_bytes": 13253488,
+          "text_bytes": 272059,
+          "text_instructions": 67621,
+          "text_spills": 206,
+          "bench_instructions": 543,
+          "spill_count": 181,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "_ZN11sha3_keccak12keccak_f160017h5f41d891c2d23323E",
+            "_ZN11sha3_keccak4main17h9d7d714eecc012b4E",
+            "main"
+          ],
+          "callgrind_ir": 2636868425,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0251,
+          "ir_ratio_vs_c_o3": 1.0251,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "expr_eval": {
+          "binary_bytes": 13258416,
+          "text_bytes": 277163,
+          "text_instructions": 68886,
+          "text_spills": 230,
+          "bench_instructions": 1731,
+          "spill_count": 205,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "_ZN9expr_eval13parse_ternary17hc1ff3e66a0266f56E",
+            "_ZN9expr_eval9parse_and17h98d216c331f18e46E",
+            "_ZN9expr_eval8parse_eq17hc2b773dc65115957E",
+            "_ZN9expr_eval9parse_cmp17hd9c655556abc61a9E",
+            "_ZN9expr_eval9parse_add17h3a419d661d7a0403E",
+            "_ZN9expr_eval9parse_mul17h0ff91c0224040effE",
+            "_ZN9expr_eval11parse_unary17h2069dc23c13b76cfE",
+            "_ZN9expr_eval9eval_node17h738d50ccbc79ecdeE",
+            "_ZN9expr_eval4main17h63ed5ceee4c1cec5E",
+            "main"
+          ],
+          "callgrind_ir": 1771976509,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0657,
+          "ir_ratio_vs_c_o3": 1.0666,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "lz77_codec": {
+          "binary_bytes": 13253720,
+          "text_bytes": 273835,
+          "text_instructions": 68043,
+          "text_spills": 170,
+          "bench_instructions": 888,
+          "spill_count": 145,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "_ZN10lz77_codec4main17h588b2a71b2d0e514E",
+            "main"
+          ],
+          "callgrind_ir": 1776225220,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.3584,
+          "ir_ratio_vs_c_o3": 1.3581,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "bytecode_vm": {
+          "binary_bytes": 13253720,
+          "text_bytes": 272523,
+          "text_instructions": 67672,
+          "text_spills": 119,
+          "bench_instructions": 517,
+          "spill_count": 94,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "_ZN11bytecode_vm4main17h67561b7f50456665E",
+            "main"
+          ],
+          "callgrind_ir": 1940383849,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.2456,
+          "ir_ratio_vs_c_o3": 1.2456,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "dijkstra_heap": {
+          "binary_bytes": 13253480,
+          "text_bytes": 272075,
+          "text_instructions": 67657,
+          "text_spills": 65,
+          "bench_instructions": 579,
+          "spill_count": 40,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "_ZN13dijkstra_heap4main17h0212a947c761283eE",
+            "main"
+          ],
+          "callgrind_ir": 507591080,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.2529,
+          "ir_ratio_vs_c_o3": 1.2516,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "hashmap_mix": {
+          "binary_bytes": 13258224,
+          "text_bytes": 275883,
+          "text_instructions": 68434,
+          "text_spills": 307,
+          "bench_instructions": 1213,
+          "spill_count": 282,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "_ZN11hashmap_mix13int_table_new17h7eb82f47a4f31f58E",
+            "_ZN11hashmap_mix13int_table_put17hecfa724089392713E",
+            "_ZN11hashmap_mix4main17hb8f6b1479566bac9E",
+            "main"
+          ],
+          "callgrind_ir": 853116822,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.5757,
+          "ir_ratio_vs_c_o3": 1.5814,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        }
+      },
+      "geomean": {
+        "binary_bytes": 13256371.05,
+        "text_bytes": 274285.72,
+        "spill_count": 58.99,
+        "spill_total": 1747,
+        "callgrind_ir": 2937853378.66,
+        "ir_ratio_vs_c": 1.1212,
+        "ir_ratio_vs_c_o3": 1.1171
+      }
+    },
+    "c-O2": {
+      "benchmarks": {
+        "fib": {
+          "binary_bytes": 16040,
+          "text_bytes": 343,
+          "text_instructions": 93,
+          "text_spills": 0,
+          "bench_instructions": 33,
+          "spill_count": 0,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main",
+            "fib"
+          ],
+          "callgrind_ir": 8772412518,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0,
+          "ir_ratio_vs_c_o3": 1.0,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "sieve": {
+          "binary_bytes": 16088,
+          "text_bytes": 571,
+          "text_instructions": 140,
+          "text_spills": 0,
+          "bench_instructions": 80,
+          "spill_count": 0,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main"
+          ],
+          "callgrind_ir": 7246480744,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0,
+          "ir_ratio_vs_c_o3": 1.0,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "matmul": {
+          "binary_bytes": 16088,
+          "text_bytes": 866,
+          "text_instructions": 188,
+          "text_spills": 0,
+          "bench_instructions": 128,
+          "spill_count": 0,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main"
+          ],
+          "callgrind_ir": 4855053228,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0,
+          "ir_ratio_vs_c_o3": 1.0,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "collatz": {
+          "binary_bytes": 16016,
+          "text_bytes": 373,
+          "text_instructions": 98,
+          "text_spills": 0,
+          "bench_instructions": 38,
+          "spill_count": 0,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main"
+          ],
+          "callgrind_ir": 8164086203,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0,
+          "ir_ratio_vs_c_o3": 1.0,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "nbody": {
+          "binary_bytes": 16008,
+          "text_bytes": 1490,
+          "text_instructions": 286,
+          "text_spills": 54,
+          "bench_instructions": 226,
+          "spill_count": 54,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main"
+          ],
+          "callgrind_ir": 11100190050,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0,
+          "ir_ratio_vs_c_o3": 0.925,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "binarytrees": {
+          "binary_bytes": 16208,
+          "text_bytes": 664,
+          "text_instructions": 194,
+          "text_spills": 2,
+          "bench_instructions": 121,
+          "spill_count": 2,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main",
+            "make",
+            "check"
+          ],
+          "callgrind_ir": 15755963094,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0,
+          "ir_ratio_vs_c_o3": 1.0022,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "raytrace": {
+          "binary_bytes": 20376,
+          "text_bytes": 5922,
+          "text_instructions": 1213,
+          "text_spills": 110,
+          "bench_instructions": 1153,
+          "spill_count": 110,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main",
+            "build_bvh",
+            "traverse"
+          ],
+          "callgrind_ir": 1890018204,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0,
+          "ir_ratio_vs_c_o3": 1.0,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "json_parse": {
+          "binary_bytes": 20432,
+          "text_bytes": 7125,
+          "text_instructions": 1717,
+          "text_spills": 124,
+          "bench_instructions": 1657,
+          "spill_count": 124,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main",
+            "parse_value",
+            "query",
+            "append_int",
+            "parse_string",
+            "hex_quad"
+          ],
+          "callgrind_ir": 4065405962,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0,
+          "ir_ratio_vs_c_o3": 1.0154,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "logagg": {
+          "binary_bytes": 16208,
+          "text_bytes": 2736,
+          "text_instructions": 704,
+          "text_spills": 31,
+          "bench_instructions": 644,
+          "spill_count": 31,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main"
+          ],
+          "callgrind_ir": 2159896237,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0,
+          "ir_ratio_vs_c_o3": 0.9954,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "sobel_hist": {
+          "binary_bytes": 16264,
+          "text_bytes": 1427,
+          "text_instructions": 330,
+          "text_spills": 32,
+          "bench_instructions": 270,
+          "spill_count": 32,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main"
+          ],
+          "callgrind_ir": 1579531233,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0,
+          "ir_ratio_vs_c_o3": 1.0,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "quicksort_bsearch": {
+          "binary_bytes": 16160,
+          "text_bytes": 1325,
+          "text_instructions": 373,
+          "text_spills": 0,
+          "bench_instructions": 313,
+          "spill_count": 0,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main",
+            "introsort"
+          ],
+          "callgrind_ir": 586136302,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0,
+          "ir_ratio_vs_c_o3": 1.0,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "sha3_keccak": {
+          "binary_bytes": 16184,
+          "text_bytes": 2160,
+          "text_instructions": 521,
+          "text_spills": 151,
+          "bench_instructions": 461,
+          "spill_count": 151,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main",
+            "keccak_f1600"
+          ],
+          "callgrind_ir": 2572415096,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0,
+          "ir_ratio_vs_c_o3": 1.0,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "expr_eval": {
+          "binary_bytes": 24832,
+          "text_bytes": 8777,
+          "text_instructions": 2162,
+          "text_spills": 276,
+          "bench_instructions": 2102,
+          "spill_count": 276,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main",
+            "parse_ternary",
+            "eval_node",
+            "node_push",
+            "parse_and",
+            "parse_eq",
+            "parse_cmp",
+            "parse_add",
+            "parse_mul",
+            "parse_unary"
+          ],
+          "callgrind_ir": 1662685834,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0,
+          "ir_ratio_vs_c_o3": 1.0008,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "lz77_codec": {
+          "binary_bytes": 16256,
+          "text_bytes": 3034,
+          "text_instructions": 716,
+          "text_spills": 43,
+          "bench_instructions": 656,
+          "spill_count": 43,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main"
+          ],
+          "callgrind_ir": 1307542965,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0,
+          "ir_ratio_vs_c_o3": 0.9997,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "bytecode_vm": {
+          "binary_bytes": 16168,
+          "text_bytes": 1542,
+          "text_instructions": 321,
+          "text_spills": 95,
+          "bench_instructions": 261,
+          "spill_count": 95,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main"
+          ],
+          "callgrind_ir": 1557743492,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0,
+          "ir_ratio_vs_c_o3": 1.0,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "dijkstra_heap": {
+          "binary_bytes": 16120,
+          "text_bytes": 1763,
+          "text_instructions": 443,
+          "text_spills": 23,
+          "bench_instructions": 383,
+          "spill_count": 23,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main"
+          ],
+          "callgrind_ir": 405136272,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0,
+          "ir_ratio_vs_c_o3": 0.9989,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "hashmap_mix": {
+          "binary_bytes": 16208,
+          "text_bytes": 2989,
+          "text_instructions": 744,
+          "text_spills": 77,
+          "bench_instructions": 684,
+          "spill_count": 77,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main",
+            "int_table_put"
+          ],
+          "callgrind_ir": 541424895,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0,
+          "ir_ratio_vs_c_o3": 1.0036,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        }
+      },
+      "geomean": {
+        "binary_bytes": 17020.48,
+        "text_bytes": 1674.31,
+        "spill_count": null,
+        "spill_total": 1018,
+        "callgrind_ir": 2620274443.05,
+        "ir_ratio_vs_c": 1.0,
+        "ir_ratio_vs_c_o3": 0.9964
+      }
+    },
+    "c-O3": {
+      "benchmarks": {
+        "fib": {
+          "binary_bytes": 16040,
+          "text_bytes": 343,
+          "text_instructions": 93,
+          "text_spills": 0,
+          "bench_instructions": 33,
+          "spill_count": 0,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main",
+            "fib"
+          ],
+          "callgrind_ir": 8772412518,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0,
+          "ir_ratio_vs_c_o3": 1.0,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "sieve": {
+          "binary_bytes": 16088,
+          "text_bytes": 571,
+          "text_instructions": 140,
+          "text_spills": 0,
+          "bench_instructions": 80,
+          "spill_count": 0,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main"
+          ],
+          "callgrind_ir": 7246480744,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0,
+          "ir_ratio_vs_c_o3": 1.0,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "matmul": {
+          "binary_bytes": 16088,
+          "text_bytes": 866,
+          "text_instructions": 188,
+          "text_spills": 0,
+          "bench_instructions": 128,
+          "spill_count": 0,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main"
+          ],
+          "callgrind_ir": 4855053228,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0,
+          "ir_ratio_vs_c_o3": 1.0,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "collatz": {
+          "binary_bytes": 16016,
+          "text_bytes": 373,
+          "text_instructions": 98,
+          "text_spills": 0,
+          "bench_instructions": 38,
+          "spill_count": 0,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main"
+          ],
+          "callgrind_ir": 8164086203,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0,
+          "ir_ratio_vs_c_o3": 1.0,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "nbody": {
+          "binary_bytes": 16008,
+          "text_bytes": 2896,
+          "text_instructions": 522,
+          "text_spills": 108,
+          "bench_instructions": 462,
+          "spill_count": 108,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main"
+          ],
+          "callgrind_ir": 12000189917,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0811,
+          "ir_ratio_vs_c_o3": 1.0,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "binarytrees": {
+          "binary_bytes": 16208,
+          "text_bytes": 680,
+          "text_instructions": 197,
+          "text_spills": 2,
+          "bench_instructions": 124,
+          "spill_count": 2,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main",
+            "make",
+            "check"
+          ],
+          "callgrind_ir": 15721622230,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 0.9978,
+          "ir_ratio_vs_c_o3": 1.0,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "raytrace": {
+          "binary_bytes": 20376,
+          "text_bytes": 7186,
+          "text_instructions": 1432,
+          "text_spills": 127,
+          "bench_instructions": 1372,
+          "spill_count": 127,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main",
+            "build_bvh",
+            "traverse"
+          ],
+          "callgrind_ir": 1890003562,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0,
+          "ir_ratio_vs_c_o3": 1.0,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "json_parse": {
+          "binary_bytes": 20432,
+          "text_bytes": 7381,
+          "text_instructions": 1760,
+          "text_spills": 120,
+          "bench_instructions": 1700,
+          "spill_count": 120,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main",
+            "parse_value",
+            "query",
+            "append_int",
+            "parse_string",
+            "hex_quad"
+          ],
+          "callgrind_ir": 4003835768,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 0.9849,
+          "ir_ratio_vs_c_o3": 1.0,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "logagg": {
+          "binary_bytes": 16208,
+          "text_bytes": 2864,
+          "text_instructions": 733,
+          "text_spills": 29,
+          "bench_instructions": 673,
+          "spill_count": 29,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main"
+          ],
+          "callgrind_ir": 2169872478,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0046,
+          "ir_ratio_vs_c_o3": 1.0,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "sobel_hist": {
+          "binary_bytes": 16264,
+          "text_bytes": 1427,
+          "text_instructions": 330,
+          "text_spills": 32,
+          "bench_instructions": 270,
+          "spill_count": 32,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main"
+          ],
+          "callgrind_ir": 1579531233,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0,
+          "ir_ratio_vs_c_o3": 1.0,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "quicksort_bsearch": {
+          "binary_bytes": 16160,
+          "text_bytes": 1367,
+          "text_instructions": 387,
+          "text_spills": 0,
+          "bench_instructions": 327,
+          "spill_count": 0,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main",
+            "introsort"
+          ],
+          "callgrind_ir": 586136302,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0,
+          "ir_ratio_vs_c_o3": 1.0,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "sha3_keccak": {
+          "binary_bytes": 16184,
+          "text_bytes": 2160,
+          "text_instructions": 521,
+          "text_spills": 151,
+          "bench_instructions": 461,
+          "spill_count": 151,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main",
+            "keccak_f1600"
+          ],
+          "callgrind_ir": 2572415096,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0,
+          "ir_ratio_vs_c_o3": 1.0,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "expr_eval": {
+          "binary_bytes": 24832,
+          "text_bytes": 8841,
+          "text_instructions": 2176,
+          "text_spills": 278,
+          "bench_instructions": 2116,
+          "spill_count": 278,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main",
+            "parse_ternary",
+            "eval_node",
+            "node_push",
+            "parse_and",
+            "parse_eq",
+            "parse_cmp",
+            "parse_add",
+            "parse_mul",
+            "parse_unary"
+          ],
+          "callgrind_ir": 1661371834,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 0.9992,
+          "ir_ratio_vs_c_o3": 1.0,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "lz77_codec": {
+          "binary_bytes": 16256,
+          "text_bytes": 3098,
+          "text_instructions": 728,
+          "text_spills": 43,
+          "bench_instructions": 668,
+          "spill_count": 43,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main"
+          ],
+          "callgrind_ir": 1307875039,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0003,
+          "ir_ratio_vs_c_o3": 1.0,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "bytecode_vm": {
+          "binary_bytes": 16168,
+          "text_bytes": 1542,
+          "text_instructions": 321,
+          "text_spills": 95,
+          "bench_instructions": 261,
+          "spill_count": 95,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main"
+          ],
+          "callgrind_ir": 1557743492,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0,
+          "ir_ratio_vs_c_o3": 1.0,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "dijkstra_heap": {
+          "binary_bytes": 16120,
+          "text_bytes": 1779,
+          "text_instructions": 447,
+          "text_spills": 23,
+          "bench_instructions": 387,
+          "spill_count": 23,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main"
+          ],
+          "callgrind_ir": 405563162,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0011,
+          "ir_ratio_vs_c_o3": 1.0,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "hashmap_mix": {
+          "binary_bytes": 16208,
+          "text_bytes": 3229,
+          "text_instructions": 787,
+          "text_spills": 81,
+          "bench_instructions": 727,
+          "spill_count": 81,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main",
+            "int_table_put"
+          ],
+          "callgrind_ir": 539477390,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 0.9964,
+          "ir_ratio_vs_c_o3": 1.0,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        }
+      },
+      "geomean": {
+        "binary_bytes": 17020.48,
+        "text_bytes": 1787.12,
+        "spill_count": null,
+        "spill_total": 1089,
+        "callgrind_ir": 2629852984.3,
+        "ir_ratio_vs_c": 1.0037,
+        "ir_ratio_vs_c_o3": 1.0
+      }
+    },
+    "zig-fast": {
+      "benchmarks": {
+        "fib": {
+          "binary_bytes": 3695720,
+          "text_bytes": 346761,
+          "text_instructions": 85377,
+          "text_spills": 917,
+          "bench_instructions": 251,
+          "spill_count": 0,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main",
+            "fib.fib"
+          ],
+          "callgrind_ir": 8938049936,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0189,
+          "ir_ratio_vs_c_o3": 1.0189,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "sieve": {
+          "binary_bytes": 3696560,
+          "text_bytes": 347001,
+          "text_instructions": 85419,
+          "text_spills": 917,
+          "bench_instructions": 293,
+          "spill_count": 0,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main"
+          ],
+          "callgrind_ir": 7707831603,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0637,
+          "ir_ratio_vs_c_o3": 1.0637,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "matmul": {
+          "binary_bytes": 3697480,
+          "text_bytes": 347289,
+          "text_instructions": 85480,
+          "text_spills": 917,
+          "bench_instructions": 330,
+          "spill_count": 0,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main"
+          ],
+          "callgrind_ir": 4855730959,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0001,
+          "ir_ratio_vs_c_o3": 1.0001,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "collatz": {
+          "binary_bytes": 3695776,
+          "text_bytes": 346729,
+          "text_instructions": 85363,
+          "text_spills": 917,
+          "bench_instructions": 237,
+          "spill_count": 0,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main"
+          ],
+          "callgrind_ir": 8158143475,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 0.9993,
+          "ir_ratio_vs_c_o3": 0.9993,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "nbody": {
+          "binary_bytes": 3706312,
+          "text_bytes": 350105,
+          "text_instructions": 86012,
+          "text_spills": 917,
+          "bench_instructions": 862,
+          "spill_count": 0,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main"
+          ],
+          "callgrind_ir": 7280247143,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 0.6559,
+          "ir_ratio_vs_c_o3": 0.6067,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "binarytrees": {
+          "binary_bytes": 3699504,
+          "text_bytes": 347193,
+          "text_instructions": 85492,
+          "text_spills": 917,
+          "bench_instructions": 322,
+          "spill_count": 0,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main",
+            "binarytrees.check",
+            "binarytrees.make"
+          ],
+          "callgrind_ir": 16051628252,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0188,
+          "ir_ratio_vs_c_o3": 1.021,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "raytrace": {
+          "binary_bytes": 3731888,
+          "text_bytes": 351993,
+          "text_instructions": 86495,
+          "text_spills": 917,
+          "bench_instructions": 1373,
+          "spill_count": 0,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main",
+            "raytrace.traverse",
+            "raytrace.build_bvh"
+          ],
+          "callgrind_ir": 1718100370,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 0.909,
+          "ir_ratio_vs_c_o3": 0.909,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "json_parse": {
+          "binary_bytes": 3754040,
+          "text_bytes": 355273,
+          "text_instructions": 87285,
+          "text_spills": 917,
+          "bench_instructions": 2114,
+          "spill_count": 0,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main",
+            "json_parse.query",
+            "json_parse.append_int",
+            "json_parse.parse_value",
+            "json_parse.expect",
+            "json_parse.parse_string",
+            "json_parse.hex_quad",
+            "json_parse.hex_digit"
+          ],
+          "callgrind_ir": 4079620327,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0035,
+          "ir_ratio_vs_c_o3": 1.0189,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "logagg": {
+          "binary_bytes": 3714944,
+          "text_bytes": 349753,
+          "text_instructions": 86096,
+          "text_spills": 917,
+          "bench_instructions": 962,
+          "spill_count": 0,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main"
+          ],
+          "callgrind_ir": 2222089881,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0288,
+          "ir_ratio_vs_c_o3": 1.0241,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "sobel_hist": {
+          "binary_bytes": 3685336,
+          "text_bytes": 345737,
+          "text_instructions": 85053,
+          "text_spills": 917,
+          "bench_instructions": 341,
+          "spill_count": 0,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main"
+          ],
+          "callgrind_ir": 1475152417,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 0.9339,
+          "ir_ratio_vs_c_o3": 0.9339,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "quicksort_bsearch": {
+          "binary_bytes": 3687072,
+          "text_bytes": 345801,
+          "text_instructions": 85140,
+          "text_spills": 917,
+          "bench_instructions": 428,
+          "spill_count": 0,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main",
+            "quicksort_bsearch.introsort"
+          ],
+          "callgrind_ir": 594962201,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.0151,
+          "ir_ratio_vs_c_o3": 1.0151,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "sha3_keccak": {
+          "binary_bytes": 3691128,
+          "text_bytes": 346569,
+          "text_instructions": 85247,
+          "text_spills": 917,
+          "bench_instructions": 535,
+          "spill_count": 0,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main",
+            "sha3_keccak.keccak_f1600"
+          ],
+          "callgrind_ir": 2513904673,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 0.9773,
+          "ir_ratio_vs_c_o3": 0.9773,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "expr_eval": {
+          "binary_bytes": 3713832,
+          "text_bytes": 350489,
+          "text_instructions": 86239,
+          "text_spills": 917,
+          "bench_instructions": 1527,
+          "spill_count": 0,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main",
+            "expr_eval.eval_node",
+            "expr_eval.parse_ternary",
+            "expr_eval.parse_and",
+            "expr_eval.parse_eq",
+            "expr_eval.parse_cmp",
+            "expr_eval.parse_add",
+            "expr_eval.parse_mul",
+            "expr_eval.parse_unary"
+          ],
+          "callgrind_ir": 1649679955,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 0.9922,
+          "ir_ratio_vs_c_o3": 0.993,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "lz77_codec": {
+          "binary_bytes": 3693336,
+          "text_bytes": 346937,
+          "text_instructions": 85379,
+          "text_spills": 917,
+          "bench_instructions": 667,
+          "spill_count": 0,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main"
+          ],
+          "callgrind_ir": 1272355624,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 0.9731,
+          "ir_ratio_vs_c_o3": 0.9728,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "bytecode_vm": {
+          "binary_bytes": 3683928,
+          "text_bytes": 345449,
+          "text_instructions": 84971,
+          "text_spills": 917,
+          "bench_instructions": 259,
+          "spill_count": 0,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main"
+          ],
+          "callgrind_ir": 1306759865,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 0.8389,
+          "ir_ratio_vs_c_o3": 0.8389,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "dijkstra_heap": {
+          "binary_bytes": 3693464,
+          "text_bytes": 346713,
+          "text_instructions": 85343,
+          "text_spills": 917,
+          "bench_instructions": 631,
+          "spill_count": 0,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main"
+          ],
+          "callgrind_ir": 402156480,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 0.9926,
+          "ir_ratio_vs_c_o3": 0.9916,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "hashmap_mix": {
+          "binary_bytes": 3704192,
+          "text_bytes": 348025,
+          "text_instructions": 85643,
+          "text_spills": 917,
+          "bench_instructions": 931,
+          "spill_count": 0,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main",
+            "hashmap_mix.int_table_put",
+            "hashmap_mix.int_table_new"
+          ],
+          "callgrind_ir": 532386846,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 0.9833,
+          "ir_ratio_vs_c_o3": 0.9869,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        }
+      },
+      "geomean": {
+        "binary_bytes": 3702577.62,
+        "text_bytes": 348097.74,
+        "spill_count": null,
+        "spill_total": 0,
+        "callgrind_ir": 2514820044.91,
+        "ir_ratio_vs_c": 0.9598,
+        "ir_ratio_vs_c_o3": 0.9563
+      }
+    },
+    "go": {
+      "benchmarks": {
+        "fib": {
+          "binary_bytes": 2355002,
+          "text_bytes": 626513,
+          "text_instructions": 172500,
+          "text_spills": 25595,
+          "bench_instructions": 83,
+          "spill_count": 9,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main.fib",
+            "main.main"
+          ],
+          "callgrind_ir": 12585632172,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.4347,
+          "ir_ratio_vs_c_o3": 1.4347,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "sieve": {
+          "binary_bytes": 2355207,
+          "text_bytes": 626609,
+          "text_instructions": 172501,
+          "text_spills": 25593,
+          "bench_instructions": 84,
+          "spill_count": 7,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main.sieve",
+            "main.main"
+          ],
+          "callgrind_ir": 13847196824,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.9109,
+          "ir_ratio_vs_c_o3": 1.9109,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "matmul": {
+          "binary_bytes": 2360174,
+          "text_bytes": 626865,
+          "text_instructions": 172557,
+          "text_spills": 25589,
+          "bench_instructions": 140,
+          "spill_count": 3,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main.main"
+          ],
+          "callgrind_ir": 12095755650,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 2.4914,
+          "ir_ratio_vs_c_o3": 2.4914,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "collatz": {
+          "binary_bytes": 2355273,
+          "text_bytes": 626481,
+          "text_instructions": 172477,
+          "text_spills": 25589,
+          "bench_instructions": 60,
+          "spill_count": 3,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main.main"
+          ],
+          "callgrind_ir": 10260059788,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.2567,
+          "ir_ratio_vs_c_o3": 1.2567,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "nbody": {
+          "binary_bytes": 2360318,
+          "text_bytes": 628177,
+          "text_instructions": 172816,
+          "text_spills": 25627,
+          "bench_instructions": 399,
+          "spill_count": 41,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main.advance",
+            "main.energy",
+            "main.main"
+          ],
+          "callgrind_ir": 14153499470,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.2751,
+          "ir_ratio_vs_c_o3": 1.1794,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "binarytrees": {
+          "binary_bytes": 2359599,
+          "text_bytes": 626961,
+          "text_instructions": 172611,
+          "text_spills": 25624,
+          "bench_instructions": 88,
+          "spill_count": 22,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main.main"
+          ],
+          "callgrind_ir": 31526057761,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 2.0009,
+          "ir_ratio_vs_c_o3": 2.0053,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "raytrace": {
+          "binary_bytes": 2387002,
+          "text_bytes": 638417,
+          "text_instructions": 174945,
+          "text_spills": 26344,
+          "bench_instructions": 2528,
+          "spill_count": 758,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main.random_ball",
+            "main.build_scene",
+            "main.enclose",
+            "main.split_axis",
+            "main.sort_centers",
+            "main.build_bvh",
+            "main.hits_box",
+            "main.hit_sphere",
+            "main.traverse",
+            "main.refraction",
+            "main.sky",
+            "main.scatter_diffuse",
+            "main.scatter_metal",
+            "main.scatter_glass",
+            "main.scatter_material",
+            "main.trace_ray",
+            "main.render",
+            "main.main"
+          ],
+          "callgrind_ir": 4714830868,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 2.4946,
+          "ir_ratio_vs_c_o3": 2.4946,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "json_parse": {
+          "binary_bytes": 2397792,
+          "text_bytes": 640177,
+          "text_instructions": 175825,
+          "text_spills": 26241,
+          "bench_instructions": 3351,
+          "spill_count": 655,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main.append_key",
+            "main.append_int",
+            "main.generate",
+            "main.hex_quad",
+            "main.escape_scalar",
+            "main.utf8_scalar",
+            "main.store_utf8",
+            "main.parse_string",
+            "main.parse_number",
+            "main.parse_value",
+            "main.query",
+            "main.append_escaped",
+            "main.summarize",
+            "main.main"
+          ],
+          "callgrind_ir": 7637655392,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.8787,
+          "ir_ratio_vs_c_o3": 1.9076,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "logagg": {
+          "binary_bytes": 2367390,
+          "text_bytes": 630353,
+          "text_instructions": 173459,
+          "text_spills": 25741,
+          "bench_instructions": 1042,
+          "spill_count": 155,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main.make_station_names",
+            "main.generate",
+            "main.lookup",
+            "main.parse_temperature",
+            "main.aggregate",
+            "main.sort_stations",
+            "main.hash_temperature",
+            "main.render_summary",
+            "main.main"
+          ],
+          "callgrind_ir": 3993687492,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.849,
+          "ir_ratio_vs_c_o3": 1.8405,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "sobel_hist": {
+          "binary_bytes": 2372984,
+          "text_bytes": 633489,
+          "text_instructions": 174175,
+          "text_spills": 25880,
+          "bench_instructions": 361,
+          "spill_count": 45,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main.sobelAndHist",
+            "main.main"
+          ],
+          "callgrind_ir": 3958017817,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 2.5058,
+          "ir_ratio_vs_c_o3": 2.5058,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "quicksort_bsearch": {
+          "binary_bytes": 2373950,
+          "text_bytes": 633905,
+          "text_instructions": 174336,
+          "text_spills": 25924,
+          "bench_instructions": 522,
+          "spill_count": 89,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main.siftDown",
+            "main.heapSort",
+            "main.median3",
+            "main.introsort",
+            "main.main"
+          ],
+          "callgrind_ir": 864079157,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.4742,
+          "ir_ratio_vs_c_o3": 1.4742,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "sha3_keccak": {
+          "binary_bytes": 2380192,
+          "text_bytes": 636337,
+          "text_instructions": 174710,
+          "text_spills": 26130,
+          "bench_instructions": 896,
+          "spill_count": 295,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main.keccakF1600",
+            "main.sha3256Hash",
+            "main.main"
+          ],
+          "callgrind_ir": 3914604051,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.5218,
+          "ir_ratio_vs_c_o3": 1.5218,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "expr_eval": {
+          "binary_bytes": 2400100,
+          "text_bytes": 643761,
+          "text_instructions": 176574,
+          "text_spills": 26540,
+          "bench_instructions": 2760,
+          "spill_count": 705,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main.tokenize",
+            "main.parseTernary",
+            "main.parseOr",
+            "main.parseAnd",
+            "main.parseEq",
+            "main.parseCmp",
+            "main.parseAdd",
+            "main.parseMul",
+            "main.parseUnary",
+            "main.parsePrimary",
+            "main.evalNode",
+            "main.compileAndEval",
+            "main.main"
+          ],
+          "callgrind_ir": 2152107834,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.2944,
+          "ir_ratio_vs_c_o3": 1.2954,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "lz77_codec": {
+          "binary_bytes": 2379755,
+          "text_bytes": 635185,
+          "text_instructions": 174618,
+          "text_spills": 25931,
+          "bench_instructions": 804,
+          "spill_count": 96,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main.fillInput",
+            "main.lz77Compress",
+            "main.lz77Decompress",
+            "main.main"
+          ],
+          "callgrind_ir": 2655610269,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 2.031,
+          "ir_ratio_vs_c_o3": 2.0305,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "bytecode_vm": {
+          "binary_bytes": 2373089,
+          "text_bytes": 634225,
+          "text_instructions": 174344,
+          "text_spills": 25873,
+          "bench_instructions": 530,
+          "spill_count": 38,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main.runVm",
+            "main.main"
+          ],
+          "callgrind_ir": 2870810886,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.8429,
+          "ir_ratio_vs_c_o3": 1.8429,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "dijkstra_heap": {
+          "binary_bytes": 2374404,
+          "text_bytes": 634481,
+          "text_instructions": 174356,
+          "text_spills": 25951,
+          "bench_instructions": 542,
+          "spill_count": 116,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main.heapPop",
+            "main.runDijkstra",
+            "main.main"
+          ],
+          "callgrind_ir": 856489226,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 2.1141,
+          "ir_ratio_vs_c_o3": 2.1119,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        },
+        "hashmap_mix": {
+          "binary_bytes": 2384063,
+          "text_bytes": 636465,
+          "text_instructions": 174914,
+          "text_spills": 25967,
+          "bench_instructions": 1100,
+          "spill_count": 132,
+          "spill_scope": "bench_funcs",
+          "matched_symbols": [
+            "main.intTableRehash",
+            "main.intTablePut",
+            "main.intTableGet",
+            "main.intTableDel",
+            "main.strTablePut",
+            "main.strTableGet",
+            "main.main"
+          ],
+          "callgrind_ir": 1063945052,
+          "callgrind_reason": null,
+          "ir_ratio_vs_c": 1.9651,
+          "ir_ratio_vs_c_o3": 1.9722,
+          "mca": {
+            "total_cycles": null,
+            "reason": "llvm-mca unavailable"
+          }
+        }
+      },
+      "geomean": {
+        "binary_bytes": 2372682.86,
+        "text_bytes": 632825.83,
+        "spill_count": 60.28,
+        "spill_total": 3169,
+        "callgrind_ir": 4711525781.77,
+        "ir_ratio_vs_c": 1.7981,
+        "ir_ratio_vs_c_o3": 1.7916
+      }
+    }
+  },
+  "compiler": {
+    "scale": "m40",
+    "callgrind": {
+      "direct_cold": {
+        "ir": 3519653159,
+        "reason": null
+      },
+      "check": {
+        "ir": 532342657,
+        "reason": null
+      }
+    },
+    "phases": {
+      "cold": {
+        "kizu-direct": {
+          "ir": 3519653159,
+          "reason": null
+        },
+        "kizu-direct-opt": {
+          "ir": 4063741723,
+          "reason": null
+        },
+        "rust-debug": {
+          "ir": 24749735537,
+          "reason": null
+        },
+        "rust-release": {
+          "ir": null,
+          "reason": "valgrind timeout (1500s)"
+        },
+        "c-O0": {
+          "ir": 5234325307,
+          "reason": null
+        },
+        "c-O2": {
+          "ir": null,
+          "reason": "valgrind timeout (1200s)"
+        },
+        "c-O3": {
+          "ir": null,
+          "reason": "valgrind timeout (1200s)"
+        },
+        "zig-debug": {
+          "ir": 22718581954,
+          "reason": null
+        },
+        "zig-fast": {
+          "ir": 98212705605,
+          "reason": null
+        },
+        "go-noopt": {
+          "ir": 7252919467,
+          "reason": null
+        },
+        "go": {
+          "ir": 8173949269,
+          "reason": null
+        }
+      },
+      "edit": {
+        "kizu-direct": {
+          "ir": 1826924050,
+          "reason": null
+        },
+        "kizu-direct-opt": {
+          "ir": 2301237902,
+          "reason": null
+        },
+        "rust-debug": {
+          "ir": 4215705525,
+          "reason": null
+        },
+        "rust-release": {
+          "ir": null,
+          "reason": "valgrind timeout (1500s)"
+        },
+        "c-O0": {
+          "ir": 268374584,
+          "reason": null
+        },
+        "c-O2": {
+          "ir": null,
+          "reason": "valgrind timeout (1200s)"
+        },
+        "c-O3": {
+          "ir": null,
+          "reason": "valgrind timeout (1200s)"
+        },
+        "zig-debug": {
+          "ir": 6629055868,
+          "reason": null
+        },
+        "zig-fast": {
+          "ir": 82211166646,
+          "reason": null
+        },
+        "go-noopt": {
+          "ir": 1419003693,
+          "reason": null
+        },
+        "go": {
+          "ir": 1462670802,
+          "reason": null
+        }
+      },
+      "noop": {
+        "kizu-direct": {
+          "ir": 4493331,
+          "reason": null
+        },
+        "kizu-direct-opt": {
+          "ir": 4484708,
+          "reason": null
+        },
+        "rust-debug": {
+          "ir": 186740241,
+          "reason": null
+        },
+        "rust-release": {
+          "ir": null,
+          "reason": "valgrind timeout (1500s)"
+        },
+        "c-O0": {
+          "ir": 8662369,
+          "reason": null
+        },
+        "c-O2": {
+          "ir": null,
+          "reason": "valgrind timeout (1200s)"
+        },
+        "c-O3": {
+          "ir": null,
+          "reason": "valgrind timeout (1200s)"
+        },
+        "zig-debug": {
+          "ir": 6623752724,
+          "reason": null
+        },
+        "zig-fast": {
+          "ir": 82144257675,
+          "reason": null
+        },
+        "go-noopt": {
+          "ir": 416372979,
+          "reason": null
+        },
+        "go": {
+          "ir": 416596951,
+          "reason": null
+        }
+      },
+      "check": {
+        "kizu-check": {
+          "ir": 532342657,
+          "reason": null
+        },
+        "rust-check": {
+          "ir": 7784072456,
+          "reason": null
+        },
+        "c-check": {
+          "ir": 2661594968,
+          "reason": null
+        },
+        "zig-check": {
+          "ir": 1803219411,
+          "reason": null
+        },
+        "go-vet": {
+          "ir": null,
+          "reason": "valgrind timeout (240s)"
+        }
+      }
+    },
+    "cache": {
+      "kizu-direct": {
+        "total_bytes": 1818670,
+        "seed_bytes": 296686,
+        "project_bytes": 1521984,
+        "files": 10,
+        "binary_bytes": 692776,
+        "text_bytes": 548856,
+        "text_instructions": 166461,
+        "text_spills": 2380
+      },
+      "kizu-direct-opt": {
+        "total_bytes": 1682123,
+        "seed_bytes": 277379,
+        "project_bytes": 1404744,
+        "files": 10,
+        "binary_bytes": 631016,
+        "text_bytes": 490490,
+        "text_instructions": 146869,
+        "text_spills": 1889
+      },
+      "rust-debug": {
+        "total_bytes": 42058429,
+        "seed_bytes": 0,
+        "project_bytes": 42058429,
+        "files": 61
+      },
+      "rust-release": {
+        "total_bytes": 13397566,
+        "seed_bytes": 0,
+        "project_bytes": 13397566,
+        "files": 10
+      },
+      "c-O0": {
+        "total_bytes": 629016,
+        "seed_bytes": 0,
+        "project_bytes": 629016,
+        "files": 41
+      },
+      "c-O2": {
+        "total_bytes": 407280,
+        "seed_bytes": 0,
+        "project_bytes": 407280,
+        "files": 41
+      },
+      "c-O3": {
+        "total_bytes": 407280,
+        "seed_bytes": 0,
+        "project_bytes": 407280,
+        "files": 41
+      },
+      "zig-debug": {
+        "total_bytes": 54764169,
+        "seed_bytes": 47300256,
+        "project_bytes": 7463913,
+        "files": 752
+      },
+      "zig-fast": {
+        "total_bytes": 54699877,
+        "seed_bytes": 47240860,
+        "project_bytes": 7459017,
+        "files": 751
+      },
+      "go-noopt": {
+        "total_bytes": 29207148,
+        "seed_bytes": 25962466,
+        "project_bytes": 3244682,
+        "files": 747
+      },
+      "go": {
+        "total_bytes": 35566198,
+        "seed_bytes": 31559592,
+        "project_bytes": 4006606,
+        "files": 747
+      }
+    }
+  }
+}

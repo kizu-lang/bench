@@ -66,10 +66,10 @@ just site                                      # results/colab/*.json から doc
 Google Colab の使い捨て CPU VM（1 セッションで複数 ref まとめ取り対応・自動破棄）で公式スナップショットを採取する:
 
 ```sh
-just record-colab --ref v0.24.0 --scale m40 --rebuild-site
+just record-colab --ref v0.26.0 --scale m40 --rebuild-site
 ```
 
-`--reuse-non-kizu` を指定すると、計測ツールの版が一致した場合に既存スナップショットの Kizu 以外の行を再利用し、出典を記録します。
+`--reuse-non-kizu` を指定すると、計測ツールの版が一致した場合に Kizu 以外の計測値を再利用し、出典を記録します。Runtime はベンチマークの集合も一致する場合に再利用します。
 
 2 つの `kizu` リビジョンを同じ Linux x86_64 環境で決定論 A/B 比較する:
 
@@ -78,6 +78,8 @@ scripts/colab-loop.sh --baseline main --candidate <rev> --scale m40
 ```
 
 ## 結果
+
+最新の [Kizu v0.26.0 スナップショット](results/colab/2026-12-07-v0.26.0.json) は All 17 の全 102 件を Google Colab の CPU VM で計測しています。Clang 18.1.3 `-O3` に対する Kizu の Runtime Ir の幾何平均は Classic 6 が 0.8249 倍、Medium 3 が 1.0097 倍、Systems 8 が 1.2990 倍、All 17 が 1.0585 倍です。
 
 - `results/colab/<YYYY-MM-DD>-<label>.json`: 単一トラックの自己完結スナップショット JSON
 - `docs/`: GitHub Pages（[https://kizu-lang.github.io/bench/](https://kizu-lang.github.io/bench/)）向けの静的ダッシュボード（外部 CDN なし）
