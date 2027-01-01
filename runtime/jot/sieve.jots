@@ -1,0 +1,69 @@
+@unit sieve
+@cap.grant(none)
+@axiom spec(N:u64, F:region_mut<u8,N>) -> u64 {
+  fp.mode(strict_ieee, ftz_daz=off)
+  axiom.grounding(dim: N -> F, oracle: spec(0,F) == 0)
+  req proof.align(F, 1)
+  req proof.size(N <= 2000000)
+  ensures writes(F)
+  ensures result == count of primes less than N
+}
+@topology topo(N, F) {
+  tier.residency(F, l1_stream)
+  layout.synthesize(F, contiguous<align=1>)
+  core.pin(pcore, efficiency_class > 0)
+}
+@wave pipe<W=1>(N, F) verifies_algebraic(spec) {
+  %zero:u64 = const.u64(0)
+  %two:u64 = const.u64(2)
+  %off:u8 = const.u8(0)
+  %on:u8 = const.u8(1)
+  wave.for %i = 0 to N step 1 {
+    proof.terminates(steps = N)
+    proof.affine_bounds(%i < N)
+    %candidate:bool = cmp.ge(%i, 2)
+    %flag:u8 = select.scalar(%candidate, %on, %off)
+    store.scalar(F, %i, %flag)
+  }
+  wave.while iter(%p = %two) -> (%end) {
+    proof.terminates(max_steps = 1415)
+    %square:u64 = imul(%p, %p)
+    %in:bool = cmp.lt(%square, N)
+    wave.cond(%in)
+    %valid:bool = cmp.lt(%p, N)
+    wave.if (%valid) {
+      proof.affine_bounds(%p < N)
+      %v:u8 = load.scalar<u8>(F, %p)
+      %prime:bool = cmp.ne(%v, 0)
+      wave.if (%prime) {
+        wave.while iter(%m = %square) -> (%stop) {
+          proof.terminates(max_steps = 1000000)
+          %within:bool = cmp.lt(%m, N)
+          wave.cond(%within)
+          proof.affine_bounds(%m < N)
+          store.scalar(F, %m, %off)
+          %multiple:u64 = iadd(%m, %p)
+          wave.yield(%multiple)
+        }
+      }
+    }
+    %next:u64 = iadd(%p, 1)
+    wave.yield(%next)
+  }
+  wave.for %j = 0 to N step 1 iter(%count = %zero) -> (%total) {
+    proof.terminates(steps = N)
+    proof.affine_bounds(%j < N)
+    %f:u8 = load.scalar<u8>(F, %j)
+    %add:u64 = cast.zext<u64>(%f)
+    %sum:u64 = iadd(%count, %add)
+    wave.yield(%sum)
+  }
+  wave.return(%total)
+}
+@silicon[x86_64.avx2_golden_cove] lowers(pipe<W=1>) verifies_hybrid(spec) {
+  abi.reg_graph in(N=>rcx, F=>rdx, ctx=>r9) out(result=>rax) clobber(rax, rcx, rdx, r8, r9, r10, r11, ymm0..ymm5) save(rbx, rsi, rdi, r12, r13, r14, r15) preserve(win64_nonvolatile)
+  abi.spill_frame(auto, max_scratch=512)
+  code.dsb_align(64)
+  uop.lower(wave_ssa)
+  proof.hazard_free(no_syscall, no_rowhammer, no_evex, no_indirect_branch, vzeroupper_before_ret, wx_cfi)
+}

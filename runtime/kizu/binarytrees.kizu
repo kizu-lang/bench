@@ -1,12 +1,12 @@
 import std::mem;
 import std::process;
 
-struct Node {
+pub struct Node {
     left: ?mem::Box<Node>,
     right: ?mem::Box<Node>,
 }
 
-fn (move self: Node) deinit(allocator: Allocator) -> void {
+pub fn (move self: Node) deinit(allocator: Allocator) -> void {
     if self.left |l| {
         l.deinit(allocator);
     }

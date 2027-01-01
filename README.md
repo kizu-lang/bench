@@ -27,6 +27,18 @@ Kizu の compiler と生成コードの性能・build cache サイズ・コー�
 
 `fib`、`sieve`、`matmul`、`collatz`、`nbody`、`binarytrees`。
 
+### Jot を含むローカル比較
+
+AVX2 対応の x86-64-v3 環境で Jot の Stage 0 CLI（検証版 8dd1074）、Clang、Rust を PATH に置きます。Linux は kugi sync 後に just compare-jot を実行します。Windows は Kizu、Go、Zig も PATH に置き、Visual Studio の開発者用プロンプトで実行します。
+
+```sh
+python scripts/compare-jot.py
+```
+
+Classic 6 と Systems の sobel_hist、bytecode_vm を C・Rust・Go・Zig・Kizu・Jot でビルドし、各出力を C と照合します。Classic 6 は引数 2 個の結果も照合します。引数なしで順番をずらしながら 6 周し、プロセス起動を含む所要時間と中央値を target/jot/results.json に保存します。--cpu で論理 CPU 番号、--cases で対象を指定できます。公開用の Colab 集計には含めません。
+
+Jot は AVX2 用のオブジェクトを C の起動処理とリンクします。fib は再帰と同じ計算木を明示スタックで処理し、binarytrees は 2 個の子インデックスを 64 ビットに格納して木ごとに領域を再利用します。この 2 本は呼び出しやメモリ確保の方式が異なるため参考値です。
+
 ## Medium 3
 
 | ベンチマーク | 同一入力・アルゴリズム |

@@ -40,3 +40,6 @@ clean:
 
 record-colab *args="":
     @kugi exec -- bash scripts/record-colab-snapshot.sh {{args}}
+
+compare-jot *args="":
+    @kugi exec -- python3 scripts/compare-jot.py {{args}}

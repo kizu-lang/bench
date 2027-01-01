@@ -1,0 +1,55 @@
+@unit fib
+@cap.grant(none)
+@axiom spec(Budget:u64, Stack:region_mut<u64,64>, n:u64) -> u64 {
+  fp.mode(strict_ieee, ftz_daz=off)
+  axiom.grounding(dim: n -> scalar, oracle: spec(0,Stack,n) == 0)
+  req proof.align(Stack, 8)
+  req proof.size(Budget <= 4294967296)
+  req proof.size(n <= 45)
+  ensures writes(Stack)
+  ensures result == sum of leaves visited by depth first Fibonacci recursion up to Budget nodes
+}
+@topology topo(Budget, Stack, n) {
+  tier.residency(Stack, l1_hot)
+  layout.synthesize(Stack, contiguous<align=8>)
+  core.pin(pcore, efficiency_class > 0)
+}
+@wave pipe<W=1>(Budget, Stack, n) verifies_algebraic(spec) {
+  %zero:u64 = const.u64(0)
+  %one:u64 = const.u64(1)
+  store.scalar(Stack, 0, n)
+  wave.while iter(%sp = %one, %acc = %zero, %left = Budget) -> (%pending, %total, %unused) {
+    proof.terminates(max_steps = 4294967296)
+    %more:bool = cmp.ne(%sp, 0)
+    %capacity:u64 = select.scalar(%more, %left, %zero)
+    %go:bool = cmp.ne(%capacity, 0)
+    wave.cond(%go)
+    %top:u64 = isub(%sp, 1)
+    %idx:u64 = bit.and(%top, 63)
+    %v:u64 = load.scalar<u64>(Stack, %idx)
+    %leaf:bool = cmp.lt(%v, 2)
+    wave.if (%leaf) -> (%next:u64, %sum:u64) {
+      %added:u64 = iadd(%acc, %v)
+      wave.yield(%top, %added)
+    }
+    wave.else {
+      %a:u64 = isub(%v, 2)
+      %b:u64 = isub(%v, 1)
+      %slot:u64 = bit.and(%sp, 63)
+      store.scalar(Stack, %idx, %a)
+      store.scalar(Stack, %slot, %b)
+      %inc:u64 = iadd(%sp, 1)
+      wave.yield(%inc, %acc)
+    }
+    %rem:u64 = isub(%left, 1)
+    wave.yield(%next, %sum, %rem)
+  }
+  wave.return(%total)
+}
+@silicon[x86_64.avx2_golden_cove] lowers(pipe<W=1>) verifies_hybrid(spec) {
+  abi.reg_graph in(Budget=>rcx, Stack=>rdx, n=>r8, ctx=>r9) out(result=>rax) clobber(rax, rcx, rdx, r8, r9, r10, r11, ymm0..ymm5) save(rbx, rsi, rdi, r12, r13, r14, r15) preserve(win64_nonvolatile)
+  abi.spill_frame(auto, max_scratch=512)
+  code.dsb_align(64)
+  uop.lower(wave_ssa)
+  proof.hazard_free(no_syscall, no_rowhammer, no_evex, no_indirect_branch, vzeroupper_before_ret, wx_cfi)
+}

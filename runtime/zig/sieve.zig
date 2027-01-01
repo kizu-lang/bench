@@ -23,7 +23,8 @@ fn sieve(f: *[N]bool) i64 {
 pub fn main(init: std.process.Init.Minimal) !void {
     var total: i64 = 0;
     var r: usize = 0;
-    while (r < 300 + init.args.vector.len - 1) : (r += 1) total += sieve(&flags);
+    const rounds = 300 + try @import("args.zig").count(init.args);
+    while (r < rounds) : (r += 1) total += sieve(&flags);
     var output_buffer: [64]u8 = undefined;
     const io = std.Io.Threaded.global_single_threaded.io();
     var output = std.Io.File.stdout().writerStreaming(io, &output_buffer);

@@ -1,0 +1,46 @@
+@unit collatz
+@cap.grant(none)
+@axiom spec(N:u64, Out:region_mut<u64,1>) -> u64 {
+  fp.mode(strict_ieee, ftz_daz=off)
+  axiom.grounding(dim: N -> Out, oracle: spec(0,Out) == 0)
+  req proof.size(N <= 10000000)
+  req proof.align(Out, 8)
+  ensures writes(Out)
+  ensures result == sum of Collatz stopping times in the range 1 to N exclusive
+}
+@topology topo(N, Out) {
+  tier.residency(Out, l1_hot)
+  layout.synthesize(Out, contiguous<align=8>)
+  core.pin(pcore, efficiency_class > 0)
+}
+@wave pipe<W=1>(N, Out) verifies_algebraic(spec) {
+  %zero:u64 = const.u64(0)
+  wave.for %n = 1 to N step 1 iter(%total = %zero) -> (%result) {
+    proof.terminates(steps = N)
+    proof.affine_bounds(%n < N)
+    wave.while iter(%x = %n, %steps = %zero) -> (%end, %length) {
+      proof.terminates(max_steps = 4096)
+      %more:bool = cmp.ne(%x, 1)
+      wave.cond(%more)
+      %bit:u64 = bit.and(%x, 1)
+      %even:bool = cmp.eq(%bit, 0)
+      %half:u64 = bit.shr(%x, 1)
+      %triple:u64 = imul(%x, 3)
+      %odd:u64 = iadd(%triple, 1)
+      %next:u64 = select.scalar(%even, %half, %odd)
+      %count:u64 = iadd(%steps, 1)
+      wave.yield(%next, %count)
+    }
+    %sum:u64 = iadd(%total, %length)
+    wave.yield(%sum)
+  }
+  store.scalar(Out, 0, %result)
+  wave.return(%result)
+}
+@silicon[x86_64.avx2_golden_cove] lowers(pipe<W=1>) verifies_hybrid(spec) {
+  abi.reg_graph in(N=>rcx, Out=>rdx, ctx=>r9) out(result=>rax) clobber(rax, rcx, rdx, r8, r9, r10, r11, ymm0..ymm5) save(rbx, rsi, rdi, r12, r13, r14, r15) preserve(win64_nonvolatile)
+  abi.spill_frame(auto, max_scratch=512)
+  code.dsb_align(64)
+  uop.lower(wave_ssa)
+  proof.hazard_free(no_syscall, no_rowhammer, no_evex, no_indirect_branch, vzeroupper_before_ret, wx_cfi)
+}
