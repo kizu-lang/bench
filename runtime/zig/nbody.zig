@@ -66,7 +66,7 @@ pub fn main(init: std.process.Init.Minimal) !void {
     b[0].vx = 0 - px / solar;
     b[0].vy = 0 - py / solar;
     b[0].vz = 0 - pz / solar;
-    const steps = 20000000 + try @import("args.zig").count(init.args);
+    const steps = 20000000 + init.args.vector.len - 1;
     var s: usize = 0;
     while (s < steps) : (s += 1) advance(&b, 0.01);
     var output_buffer: [64]u8 = undefined;
