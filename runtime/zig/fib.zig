@@ -7,6 +7,7 @@ pub fn main(init: std.process.Init.Minimal) !void {
     var output_buffer: [64]u8 = undefined;
     const io = std.Io.Threaded.global_single_threaded.io();
     var output = std.Io.File.stdout().writerStreaming(io, &output_buffer);
-    try output.interface.print("{d}\n", .{fib(42 + @as(i64, @intCast(init.args.vector.len)) - 1)});
+    const extra: i64 = @intCast(try @import("args.zig").count(init.args));
+    try output.interface.print("{d}\n", .{fib(42 + extra)});
     try output.interface.flush();
 }

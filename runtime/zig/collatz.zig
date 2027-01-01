@@ -2,7 +2,8 @@ const std = @import("std");
 pub fn main(init: std.process.Init.Minimal) !void {
     var total: i64 = 0;
     var n: i64 = 1;
-    const limit: i64 = 6000000 + @as(i64, @intCast(init.args.vector.len)) - 1;
+    const extra: i64 = @intCast(try @import("args.zig").count(init.args));
+    const limit: i64 = 6000000 + extra;
     while (n < limit) : (n += 1) {
         var x = n;
         var steps: i64 = 0;

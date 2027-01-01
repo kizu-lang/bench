@@ -1,0 +1,102 @@
+@unit matmul
+@cap.grant(none)
+@axiom spec(N:u64, R:u64, A:region_mut<f64,N>, B:region_mut<f64,N>, C:region_mut<f64,N>) -> u64 {
+  fp.mode(strict_ieee, ftz_daz=off)
+  axiom.grounding(dim: A, B -> C, map: C[i,j] = sum_k A[i,k] * B[k,j], oracle: spec(0,R,A,B,C) == 0)
+  req region.disjoint_all(A, B, C)
+  req proof.align(A, 8)
+  req proof.align(B, 8)
+  req proof.align(C, 8)
+  req proof.size(N <= u64_max / 8)
+  req proof.size(R <= 40000)
+  ensures result == sum of the sampled C entries truncated to an integer for matrices of size 200 by 200
+  ensures writes(A, B, C)
+}
+@topology topo(N, R, A, B, C) {
+  tier.residency(A, l1_stream)
+  tier.residency(B, l1_stream)
+  tier.residency(C, l1_stream)
+  layout.synthesize(A, contiguous<align=8>)
+  layout.synthesize(B, contiguous<align=8>)
+  layout.synthesize(C, contiguous<align=8>)
+  core.pin(pcore, efficiency_class > 0)
+}
+@wave pipe<W=1>(N, R, A, B, C) verifies_algebraic(spec) {
+  %zero:f64 = const.f64(0.0)
+  %one:f64 = const.f64(1.0)
+  %quarter:f64 = const.f64(0.25)
+  %half:f64 = const.f64(0.5)
+  wave.for %idx = 0 to N step 1 {
+    proof.terminates(steps = N)
+    proof.affine_bounds(%idx < N)
+    %a:u64 = urem.checked(%idx, 7, 0)
+    %b:u64 = urem.checked(%idx, 5, 0)
+    %fa:f64 = cast.u64_to_f64(%a)
+    %fb:f64 = cast.u64_to_f64(%b)
+    %xa:f64 = fmul(%fa, %half)
+    %xb:f64 = fmul(%fb, %quarter)
+    store.scalar(A, %idx, %xa)
+    store.scalar(B, %idx, %xb)
+    store.scalar(C, %idx, %zero)
+  }
+  %fits:bool = cmp.ge(N, 40000)
+  wave.if (%fits) -> (%answer:u64) {
+    wave.for %r = 0 to R step 1 iter(%acc = %zero) -> (%total) {
+      proof.terminates(steps = R)
+      proof.affine_bounds(%r < R)
+      proof.bounds(%r < N)
+      %old:f64 = load.scalar<f64>(A, %r)
+      %new:f64 = fadd(%old, %one)
+      store.scalar(A, %r, %new)
+      wave.for %i = 0 to 200 step 1 {
+        proof.terminates(steps = 200)
+        proof.affine_bounds(%i < 200)
+        %row:u64 = imul(%i, 200)
+        wave.for %j = 0 to 200 step 1 {
+          proof.terminates(steps = 200)
+          proof.affine_bounds(%j < 200)
+          wave.for %k = 0 to 200 step 1 iter(%sum = %zero) -> (%dot) {
+            proof.terminates(steps = 200)
+            proof.affine_bounds(%k < 200)
+            %ik:u64 = iadd(%row, %k)
+            %krow:u64 = imul(%k, 200)
+            %kj:u64 = iadd(%krow, %j)
+            proof.bounds(%ik < N)
+            proof.bounds(%kj < N)
+            %x:f64 = load.scalar<f64>(A, %ik)
+            %y:f64 = load.scalar<f64>(B, %kj)
+            %product:f64 = fmul(%x, %y)
+            %next:f64 = fadd(%sum, %product)
+            wave.yield(%next)
+          }
+          %ij:u64 = iadd(%row, %j)
+          proof.bounds(%ij < N)
+          store.scalar(C, %ij, %dot)
+        }
+      }
+      %block:u64 = urem.checked(%r, 40, 0)
+      %base:u64 = imul(%block, 1000)
+      %col:u64 = urem.checked(%r, 200, 0)
+      %index:u64 = iadd(%base, %col)
+      proof.bounds(%index < N)
+      %sample:f64 = load.scalar<f64>(C, %index)
+      %updated:f64 = fadd(%acc, %sample)
+      wave.yield(%updated)
+    }
+    %result:u64 = cast.f64_to_u64_trunc(%total)
+    wave.yield(%result)
+  }
+  wave.else {
+    %empty:u64 = const.u64(0)
+    wave.yield(%empty)
+  }
+  wave.return(%answer)
+}
+@silicon[x86_64.avx2_golden_cove] lowers(pipe<W=1>) verifies_hybrid(spec) {
+  abi.reg_graph in(ctx=>r9) out(result=>rax) clobber(rax, rcx, rdx, r8, r9, r10, r11, ymm0..ymm5) save(rbx, rbp, rsi, rdi, r12, r13, r14, r15, ymm6..ymm15) preserve(win64_nonvolatile)
+  abi.spill_frame(auto, max_scratch=1024)
+  abi.call_graph(max_depth=8, max_stack_bytes=16384, acyclic=true)
+  code.dsb_align(64)
+  uop.lower(wave_ssa)
+  proof.hazard_free(no_syscall, no_rowhammer, no_evex, no_indirect_branch, vzeroupper_before_ret, wx_cfi)
+}
