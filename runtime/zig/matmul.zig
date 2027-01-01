@@ -23,8 +23,7 @@ pub fn main(init: std.process.Init.Minimal) !void {
     }
     var total: f64 = 0.0;
     var r: usize = 0;
-    const rounds = 150 + try @import("args.zig").count(init.args);
-    while (r < rounds) : (r += 1) {
+    while (r < 150 + init.args.vector.len - 1) : (r += 1) {
         a[r] = a[r] + 1.0;
         matmul(&a, &b, &c);
         total += c[(r % 40) * 1000 + r % 200];

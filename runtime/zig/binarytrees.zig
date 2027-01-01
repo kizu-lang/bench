@@ -22,7 +22,7 @@ fn check(n: *const Node) i64 {
     return t;
 }
 pub fn main(init: std.process.Init.Minimal) !void {
-    const max = 18 + try @import("args.zig").count(init.args);
+    const max = 18 + init.args.vector.len - 1;
     const stretch = make(max + 1);
     var total = check(stretch);
     free(stretch);
